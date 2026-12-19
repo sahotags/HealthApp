@@ -888,6 +888,18 @@ tbody tr:nth-child(5){animation-delay:.05s} tbody tr:nth-child(n+6){animation-de
   #msheet{display:none !important}
 }
 
+.nut-card{margin-top:10px}
+.nut-pie{display:flex;align-items:center;gap:16px}
+.nut-pie svg{width:118px;height:118px;flex:none}
+.nut-pie .np-num{font:700 20px/1 var(--mono,ui-monospace,monospace);fill:var(--ink,#2A140A)}
+.nut-pie .np-unit{font:500 10px/1 var(--mono,ui-monospace,monospace);fill:var(--muted,#8A6A55);letter-spacing:.08em;text-transform:uppercase}
+.np-legend{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:.86rem;flex:1;min-width:0}
+.np-legend li{display:grid;grid-template-columns:10px 1fr auto 3.2em;align-items:center;gap:8px}
+.np-legend i{width:10px;height:10px;border-radius:3px}
+.np-legend .np-sugar{display:block;color:var(--muted,#8A6A55);font-size:.8rem;padding-left:18px}
+.np-legend .hint{text-align:right}
+.np-items{margin-top:8px;font-size:.82rem}
+.np-items summary{cursor:pointer;color:var(--muted,#8A6A55)}
 </style>
 </head>
 <body>
@@ -2199,7 +2211,12 @@ const FOODS_BUILTIN = [
   { name: 'Egg, whole', g: 50, aliases: ['egg', 'eggs', 'boiled egg', 'boiled eggs', 'omelette', 'omlette', 'fried egg'], per: 1, unit: 'each', serve: 2, kcal: 72, protein: 6.3, carbs: 0.4, sugar: 0.2, fat: 4.8, fibre: 0, sodium: 71 },
   { name: 'Paneer', aliases: ['paneer', 'cottage cheese indian'], per: 100, unit: 'g', serve: 100, kcal: 296, protein: 18.3, carbs: 3.6, sugar: 2.6, fat: 22.8, fibre: 0, sodium: 18 },
   { name: 'Paneer, low fat', aliases: ['low fat paneer', 'lite paneer'], per: 100, unit: 'g', serve: 100, kcal: 206, protein: 24, carbs: 4, sugar: 3, fat: 11, fibre: 0, sodium: 20 },
-  { name: 'Whey protein powder', aliases: ['whey', 'whey isolate', 'protein powder', 'musashi', 'musahi', 'protein isolate', 'wpi'], per: 30, unit: 'g', serve: 30, kcal: 113, protein: 25, carbs: 1.5, sugar: 0.8, fat: 0.7, fibre: 0, sodium: 60, conv: { scoop: 30 } },
+  /* `exact` marks a branded item whose figures the client has checked against
+     the pack. Its numbers are scaled by the logged count and win over a model
+     estimate or a remembered price, which can carry one scoop's protein
+     against two scoops' calories. Musashi whey: 24 g protein per 30 g scoop. */
+  { name: 'Musashi whey protein', exact: true, aliases: ['musashi', 'musahi', 'musashi protein', 'musahi protein', 'musashi powder', 'musahi powder', 'musashi whey', 'musahi whey', 'musashi protein powder', 'musahi protein powder', 'musashi whey protein', 'musashi 100 whey', 'musashi 100 whey protein', 'musashi whey protein powder', 'musashi 100 whey protein powder'], per: 30, unit: 'g', serve: 30, kcal: 113, protein: 24, carbs: 2, sugar: 1.5, fat: 1.5, fibre: 0, sodium: 60, conv: { scoop: 30 } },
+  { name: 'Whey protein powder', aliases: ['whey', 'whey isolate', 'protein powder', 'protein isolate', 'wpi'], per: 30, unit: 'g', serve: 30, kcal: 113, protein: 25, carbs: 1.5, sugar: 0.8, fat: 0.7, fibre: 0, sodium: 60, conv: { scoop: 30 } },
   { name: 'Cheese, cheddar', aliases: ['cheddar', 'cheese slice', 'tasty cheese', 'cheese'], per: 100, unit: 'g', serve: 30, kcal: 402, protein: 25, carbs: 1.3, sugar: 0.5, fat: 33, fibre: 0, sodium: 621, conv: { slice: 20 } },
   { name: 'Cream cheese', aliases: ['cream cheese'], per: 100, unit: 'g', serve: 30, kcal: 342, protein: 6, carbs: 4.1, sugar: 3.2, fat: 34, fibre: 0, sodium: 314, conv: { each: 15, tbsp: 15 } },
   { name: 'Butter', aliases: ['butter'], per: 100, unit: 'g', serve: 10, kcal: 717, protein: 0.9, carbs: 0.1, sugar: 0.1, fat: 81, fibre: 0, sodium: 11, conv: { tsp: 5, tbsp: 14 } },
@@ -2475,6 +2492,40 @@ function itemNutrition(raw) {
   return out;
 }
 
+/* ---- a verified branded item, priced from the library alone ----
+   Returns null unless the text is one item, the library knows it as `exact`,
+   and the amount was written rather than assumed. Figures the client wrote on
+   the line still win; a figure that is plainly per scoop ("24 g protein" on a
+   2-scoop line, or "per scoop") is multiplied by the count first. */
+function exactItem(text) {
+  const parts = splitItems(text);
+  if (parts.length !== 1) return null;
+  const it = itemNutrition(parts[0]);
+  if (!it.matched || it.estimated || it.suspect) return null;
+  const food = foodLibrary().find(f => f.name === it.food);
+  if (!food || !food.exact) return null;
+  const serve = food.serve || food.per || 1;
+  const n = it.amount / serve;                       /* scoops, serves, pieces */
+  const dec = (typeof declaredMacros === 'function') ? declaredMacros(text, { raw: true }) : null;
+  if (dec) Object.keys(dec).forEach(k => {
+    let v = dec[k];
+    const one = (food[k] || 0) * serve / (food.per || 1);
+    if (n > 1.01 && one > 0 && Math.abs(v - one) < Math.abs(v - one * n)) v = v * n;
+    it[k] = Math.round(v * 100) / 100;
+  });
+  it.name = food.name; it.count = Math.round(n * 100) / 100;
+  return it;
+}
+/* Put the library's figures on an already-priced item (a Claude estimate or a
+   remembered one) when the item is a verified branded food. */
+function withExact(item) {
+  const ex = exactItem(item.text || item.name || '');
+  if (!ex) return item;
+  const out = Object.assign({}, item, { verified: true });
+  MACROS.forEach(m => out[m] = ex[m]);
+  return out;
+}
+
 /* ---- macros for one day, broken down by meal ---- */
 function entryNutrition(e) {
   const meals = {}, totals = {}; MACROS.forEach(m => totals[m] = 0);
@@ -2504,9 +2555,15 @@ function nutritionFor(e) {
     if (_nutCache[key]) return _nutCache[key];
     const meals = {};
     MEAL_KEYS.forEach(k => meals[k] = []);
+    let corrected = false;
     ev.items.forEach(i => {
       const it = { text: i.text || i.name, matched: true, food: i.name, amount: i.qty, unit: i.unit, estimated: !!i.assumed, suspect: false, confidence: i.confidence };
       MACROS.forEach(m => it[m] = numOr0(i[m]));
+      /* Evaluations stored before a verified item was added can carry the
+         wrong macros for it (one scoop's protein on a two-scoop line). Correct
+         them on read, so old days are fixed without another API call. */
+      const fixed = withExact(it);
+      if (fixed !== it) { corrected = corrected || MACROS.some(m => fixed[m] !== it[m]); MACROS.forEach(m => it[m] = fixed[m]); it.verified = true; }
       (meals[i.meal] || meals.lunch).push(it);
     });
     /* ev.totals comes from storage and may predate a macro: sodium was added
@@ -2514,6 +2571,11 @@ function nutritionFor(e) {
        whole Nutrition average NaN. Fill every macro, coerced. */
     const totals = {};
     MACROS.forEach(m => totals[m] = numOr0(ev.totals && ev.totals[m]));
+    if (corrected) {
+      MACROS.forEach(m => totals[m] = 0);
+      MEAL_KEYS.forEach(k => meals[k].forEach(it => MACROS.forEach(m => totals[m] += it[m] || 0)));
+      MACROS.forEach(m => totals[m] = Math.round(totals[m] * 10) / 10);
+    }
     const n = {
       meals: meals, totals: totals, items: ev.items.length, matched: ev.items.length,
       coverage: ev.items.length ? 1 : null, hasFood: ev.items.length > 0,
@@ -4241,6 +4303,15 @@ const NutriCache = {
     const known = [], unknown = [];
     MEAL_KEYS.forEach(meal => {
       this.atoms(entry[meal]).forEach(t => {
+        /* A verified branded item is priced from the library, never from a
+           remembered price that may carry the wrong scaling. */
+        const ex = exactItem(t);
+        if (ex) {
+          const it = { meal: meal, text: t, name: ex.name, qty: ex.amount, unit: ex.unit, cached: true, verified: true, assumed: false, confidence: 'high' };
+          MACROS.forEach(m => it[m] = ex[m]);
+          known.push(it);
+          return;
+        }
         const hit = this.get(t);
         if (hit) known.push(Object.assign({}, hit, { meal: meal, text: t, cached: true }));
         else unknown.push({ meal: meal, text: t });
@@ -4689,6 +4760,9 @@ function textHash(s) {
   return (h >>> 0).toString(36);
 }
 const dietSig = e => textHash(MEAL_KEYS.map(k => e[k] || '').join('\u0001'));
+/* One hash per meal, kept with an evaluation, so a later run can tell which
+   meals changed since and send only those to Claude. */
+const mealSigs = e => { const o = {}; MEAL_KEYS.forEach(k => o[k] = textHash(e[k] || '')); return o; };
 const workoutSig = e => textHash([e.exerciseType, e.exerciseDetails, e.otherActivity, e.walkKm].join('\u0001'));
 
 function dietEval(e) {
@@ -4709,7 +4783,7 @@ const workoutEvalFresh = e => { const v = workoutEval(e); return v && !v.stale ?
    Those declared values are ground truth and must never be overridden by an
    estimate — this is exactly why pasting the same text into a chat window
    gives a consistent answer. */
-function declaredMacros(text) {
+function declaredMacros(text, opts) {
   const out = {};
   const s = String(text || '');
   const grab = (re, key) => { const m = re.exec(s); if (m) out[key] = parseFloat(m[1]); };
@@ -4718,15 +4792,35 @@ function declaredMacros(text) {
   grab(/(\d+(?:\.\d+)?)\s*(?:g|gm|gms|grams?)\s*(?:of\s*)?fat/i, 'fat');
   grab(/(\d+(?:\.\d+)?)\s*(?:g|gm|gms|grams?)\s*(?:of\s*)?sugar/i, 'sugar');
   grab(/(\d+(?:\.\d+)?)\s*(?:kcal|cal|calories)/i, 'kcal');
-  return Object.keys(out).length ? out : null;
+  if (!Object.keys(out).length) return null;
+  /* "2 scoops musashi (24 g protein per scoop)" states one scoop's figures.
+     Used as they stand they put one scoop's protein against two scoops'
+     calories, so multiply them by the count when the line says "per" or
+     "each". exactItem() wants them unscaled, since it does its own check. */
+  if (!(opts && opts.raw) && /\b(per|each|a)\s+(scoop|serve|serving|piece|bar|tablet|sachet|slice|egg|cup|tbsp|tsp)s?\b|\beach\b/i.test(s)) {
+    const n = unitCount(s);
+    if (n > 1) Object.keys(out).forEach(k => out[k] = Math.round(out[k] * n * 100) / 100);
+  }
+  return out;
+}
+/* How many scoops, serves or pieces a line describes: "2 scoops" -> 2,
+   "two scoops" -> 2. Gram and millilitre amounts are not counts. */
+function unitCount(text) {
+  const t = prepItem(String(text || '').replace(/\([^)]*\)/g, ' '));
+  const q = quantitiesIn(t).find(x => x.unit !== 'g' && x.unit !== 'ml');
+  return q && q.qty > 0 ? q.qty : 1;
 }
 
-function dietEvalPrompt(e) {
-  const meals = MEAL_KEYS.map(k => k + ': ' + (e[k] || '(nothing logged)')).join('\n');
+function dietEvalPrompt(e, onlyMeals) {
+  /* onlyMeals: evaluate just these meals; the rest were evaluated before and
+     are not sent at all. Supplements go only with a full evaluation. */
+  const keys = onlyMeals && onlyMeals.length ? onlyMeals : MEAL_KEYS;
+  const partial = keys.length < MEAL_KEYS.length;
+  const meals = keys.map(k => k + ': ' + (e[k] || '(nothing logged)')).join('\n');
   /* Numbers the client wrote themselves are ground truth. Collect them per line
      so the model is told to use them verbatim rather than re-estimating. */
   const declared = [];
-  MEAL_KEYS.concat(['supplements']).forEach(k => {
+  (partial ? keys : MEAL_KEYS.concat(['supplements'])).forEach(k => {
     String(e[k] || '').split(/[\n,;]+/).forEach(line => {
       const d = declaredMacros(line);
       if (d) declared.push('- "' + line.trim().slice(0, 80) + '" => ' +
@@ -4734,10 +4828,12 @@ function dietEvalPrompt(e) {
     });
   });
   return [
-    'Break this day of eating into individual food items with estimated nutrition.',
+    partial
+      ? 'Break these meals into individual food items with estimated nutrition. The rest of the day is already evaluated and is not included; use only the meal names listed here.'
+      : 'Break this day of eating into individual food items with estimated nutrition.',
     '',
     meals,
-    'supplements: ' + (e.supplements || '(none)'),
+    partial ? '' : 'supplements: ' + (e.supplements || '(none)'),
     '',
     'Rules:',
     '- One object per distinct food or drink. Split combined lines.',
@@ -4812,13 +4908,13 @@ function normaliseDietEval(raw, e) {
     kcal: numOr0(i.kcal), protein: numOr0(i.protein), carbs: numOr0(i.carbs),
     sugar: numOr0(i.sugar), fat: numOr0(i.fat), fibre: numOr0(i.fibre), sodium: numOr0(i.sodium),
     assumed: !!i.assumed, confidence: /^(high|medium|low)$/.test(i.confidence) ? i.confidence : 'medium'
-  }));
+  })).map(i => withExact(i));   /* verified branded items keep their checked figures */
   const totals = {};
   MACROS.forEach(m => totals[m] = 0);
   items.forEach(i => MACROS.forEach(m => totals[m] += (i[m] || 0)));
   MACROS.forEach(m => totals[m] = Math.round(totals[m] * 10) / 10);
   return {
-    version: EVAL_VERSION, sig: dietSig(e), items: items, totals: totals,
+    version: EVAL_VERSION, sig: dietSig(e), mealSigs: mealSigs(e), items: items, totals: totals,
     ignored: (raw.ignored || []).map(x => String(x).slice(0, 120)).slice(0, 30),
     notes: String(raw.notes || '').slice(0, 400),
     at: new Date().toISOString(), model: AI.cfg.model
@@ -4863,23 +4959,51 @@ function normaliseWorkoutEval(raw, e) {
 async function evaluateDiet(entry, opts) {
   if (!MEAL_KEYS.some(k => (entry[k] || '').trim())) throw new Error('No food logged on that day');
   const sys = 'You are a nutrition analyst. You return only valid minified JSON, never prose or markdown fences. Estimates are expected; flag uncertainty in the fields provided rather than refusing.';
+
+  /* Meals already evaluated and unchanged since are kept as they are; only
+     the meals that are new or edited go to Claude. Evaluations saved before
+     per-meal hashes existed cannot say which meals changed, so they are
+     redone in full once, and are partial from then on. */
+  const prev = (opts && opts.full) ? null : dietEval(entry);
+  const now = mealSigs(entry);
+  const kept = [], keptMeals = [];
+  if (prev && prev.mealSigs) {
+    MEAL_KEYS.forEach(k => {
+      if ((entry[k] || '').trim() && prev.mealSigs[k] === now[k]) keptMeals.push(k);
+    });
+    prev.items.forEach(i => { if (keptMeals.indexOf(i.meal) >= 0) kept.push(i); });
+  }
+  const todo = MEAL_KEYS.filter(k => (entry[k] || '').trim() && keptMeals.indexOf(k) < 0);
+  const mealName = k => ({ breakfast: 'breakfast', lunch: 'lunch', inBetween: 'in-between', dinner: 'dinner' })[k] || k;
+  const keptNote = keptMeals.length
+    ? ' Kept from the earlier evaluation: ' + keptMeals.map(mealName).join(', ') + '.' : '';
+
+  if (!todo.length) {
+    return {
+      data: normaliseDietEval({ items: kept, ignored: prev ? prev.ignored : [], notes: 'Nothing changed since the last evaluation, so no API call was needed.' }, entry),
+      usage: null, fromCache: true, sentMeals: []
+    };
+  }
+
   /* Most days repeat foods already priced on an earlier day. Resolve those from
      the local cache and ask the model only about the rest. On this log that
      removes about 90% of the items, and some days need no call at all. */
-  const known = [], unknownCount = { n: 0 };
+  const partEntry = {};
+  MEAL_KEYS.forEach(k => partEntry[k] = todo.indexOf(k) >= 0 ? entry[k] : '');
+  const known = [];
   try {
-    const sp = NutriCache.split(entry);
+    const sp = NutriCache.split(partEntry);
     known.push.apply(known, sp.known);
-    unknownCount.n = sp.unknown.length;
     if (!sp.unknown.length && sp.known.length) {
       return {
-        data: normaliseDietEval({ items: sp.known, ignored: [], notes: 'Every item was already priced from your own history, so no API call was needed.' }, entry),
-        usage: null, fromCache: true
+        data: normaliseDietEval({ items: kept.concat(sp.known), ignored: [],
+          notes: (keptMeals.length ? 'The changed meals were' : 'Every item was already') + ' priced from your own history, so no API call was needed.' + keptNote }, entry),
+        usage: null, fromCache: true, sentMeals: []
       };
     }
   } catch (e) { /* cache unavailable: fall through to a normal call */ }
 
-  let userPrompt = dietEvalPrompt(entry);
+  let userPrompt = dietEvalPrompt(entry, keptMeals.length ? todo : null);
   if (known.length) {
     /* Hand over the priced items so they are not recalculated, and so the new
        estimates stay consistent with the existing ones. */
@@ -4888,9 +5012,20 @@ async function evaluateDiet(entry, opts) {
   }
   const res = await AI.complete(sys, userPrompt, 3000,
     { model: AI.cfg.modelEval, kind: 'diet', burst: !!(opts && opts.burst) });
-  const data = normaliseDietEval(parseJsonReply(res.text), entry);
+  const raw = parseJsonReply(res.text);
+  if (keptMeals.length) {
+    /* A reply item filed under a meal that was not sent belongs to the one
+       that was, when only one was. Anything else under a kept meal is dropped
+       so it is not counted twice. */
+    raw.items = (raw.items || []).map(i => (todo.indexOf(i.meal) < 0 && todo.length === 1) ? Object.assign({}, i, { meal: todo[0] }) : i)
+      .filter(i => todo.indexOf(i.meal) >= 0);
+    raw.items = kept.concat(raw.items);
+    raw.notes = String(raw.notes || '').trim() + (keptNote ? (raw.notes ? ' ' : '') + 'Sent to Claude: ' + todo.map(mealName).join(', ') + '.' + keptNote : '');
+    raw.ignored = (prev && prev.ignored || []).concat(raw.ignored || []);
+  }
+  const data = normaliseDietEval(raw, entry);
   try { NutriCache.put(data.items); } catch (e) { /* best effort */ }
-  return { data: data, usage: res.usage };
+  return { data: data, usage: res.usage, sentMeals: todo };
 }
 async function evaluateWorkout(entry, opts) {
   if (!(entry.exerciseDetails || '').trim() && !(entry.exerciseType || '').trim()) throw new Error('No workout logged on that day');
@@ -4968,7 +5103,7 @@ const Batch = {
       if (this.cancel) break;
       this.current = e.date;
       try {
-        const r = kind === 'diet' ? await evaluateDiet(e, { burst: true }) : await evaluateWorkout(e, { burst: true });
+        const r = kind === 'diet' ? await evaluateDiet(e, { burst: true, full: !!o.redo }) : await evaluateWorkout(e, { burst: true });
         if (kind === 'diet') applyDietEval(e, r.data);
         else applyWorkoutEval(e, r.data, false);   // never rewrites text in bulk
         if (r.usage) this.tokens += (r.usage.input_tokens || 0) + (r.usage.output_tokens || 0);
@@ -5100,7 +5235,7 @@ function lookupToDietEval(result, entry) {
   keep.forEach(i => MACROS.forEach(m => totals[m] += (i[m] || 0)));
   MACROS.forEach(m => totals[m] = Math.round(totals[m] * 10) / 10);
   return {
-    version: EVAL_VERSION, sig: dietSig(entry),
+    version: EVAL_VERSION, sig: dietSig(entry), mealSigs: mealSigs(entry),
     items: keep.map(i => ({
       meal: i.meal, text: i.text, name: i.name + (i.brand ? ' (' + i.brand + ')' : ''),
       qty: i.qty, unit: i.unit,
@@ -6145,15 +6280,55 @@ function addUserFood(prefill) {
 }
 
 /* live estimate under the meal fields on the Add tab */
+/* The day's estimate as a donut: each slice is the share of calories that
+   protein, carbs and fat supply (4, 4 and 9 kcal per gram), with the day's
+   total in the middle and grams beside it. The legend carries the numbers,
+   so the colours are never the only label. Protein, carbs, fat colours were
+   checked for colour-blind separation on the white card. */
+const NUT_SLICES = [
+  { k: 'protein', label: 'Protein', kcalPerG: 4, color: '#BF3D05' },
+  { k: 'carbs', label: 'Carbs', kcalPerG: 4, color: '#C8901B' },
+  { k: 'fat', label: 'Fat', kcalPerG: 9, color: '#4F65C9' }
+];
+function nutPieHtml(t) {
+  const kc = NUT_SLICES.map(x => Math.max(0, (t[x.k] || 0) * x.kcalPerG));
+  const sum = kc.reduce((a, b) => a + b, 0);
+  const R = 42, C = 2 * Math.PI * R, GAP = sum && kc.filter(v => v > 0).length > 1 ? 2 : 0;
+  let off = 0;
+  const arcs = sum ? NUT_SLICES.map((x, i) => {
+    const len = kc[i] / sum * C;
+    const seg = Math.max(0, len - GAP);
+    const pct = Math.round(kc[i] / sum * 100);
+    const h = len > 0 ? '<circle cx="60" cy="60" r="' + R + '" fill="none" stroke="' + x.color + '" stroke-width="18"' +
+      ' stroke-dasharray="' + seg.toFixed(2) + ' ' + (C - seg).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '">' +
+      '<title>' + x.label + ': ' + r1(t[x.k] || 0) + ' g, ' + pct + '% of calories</title></circle>' : '';
+    off += len;
+    return h;
+  }).join('') : '<circle cx="60" cy="60" r="' + R + '" fill="none" stroke="var(--surface3)" stroke-width="18"></circle>';
+  const legend = NUT_SLICES.map((x, i) =>
+    '<li><i style="background:' + x.color + '"></i><span>' + x.label + '</span>' +
+    '<b class="mono">' + r1(t[x.k] || 0) + ' g</b>' +
+    '<span class="mono hint">' + (sum ? Math.round(kc[i] / sum * 100) : 0) + '%</span></li>').join('');
+  return '<div class="nut-pie">' +
+    '<svg viewBox="0 0 120 120" role="img" aria-label="Calories ' + Math.round(t.kcal || 0) + ': protein ' + r1(t.protein || 0) +
+    ' g, carbs ' + r1(t.carbs || 0) + ' g, fat ' + r1(t.fat || 0) + ' g"><g transform="rotate(-90 60 60)">' + arcs + '</g>' +
+    '<text x="60" y="58" text-anchor="middle" class="np-num">' + Math.round(t.kcal || 0) + '</text>' +
+    '<text x="60" y="74" text-anchor="middle" class="np-unit">kcal</text></svg>' +
+    '<ul class="np-legend">' + legend +
+    '<li class="np-sugar"><span>Sugar ' + r1(t.sugar || 0) + ' g</span></li></ul></div>';
+}
+
 function renderFormNutrition() {
   const el = $('#formNut'); if (!el) return;
+  /* Once the running estimate below has priced anything, it is the one chart;
+     two totals for the same day only confuse. */
+  if (typeof AutoNut !== 'undefined' && Object.keys(AutoNut.results).length) { el.innerHTML = ''; return; }
   const f = $('#form').elements;
   const e = {}; MEAL_KEYS.forEach(k => e[k] = f[k] ? f[k].value : '');
   const n = entryNutrition(e);
   if (!n.items) { el.innerHTML = ''; return; }
-  el.innerHTML = '<div class="chip-row">' + MACROS.slice(0, 5).map(m =>
-    '<span class="pill neutral">' + MACRO_LABEL[m] + ' ' + Math.round(n.totals[m]) + ' ' + MACRO_UNIT[m] + '</span>').join('') +
-    '<span class="pill ' + (n.coverage > .85 ? 'ok' : 'warn') + '">' + Math.round((n.coverage || 0) * 100) + '% recognised</span></div>';
+  el.innerHTML = '<div class="card nut-card"><div class="card-b">' + nutPieHtml(n.totals) +
+    '<p class="hint" style="margin:6px 0 0">Estimate so far · ' + Math.round((n.coverage || 0) * 100) + '% of items recognised</p></div></div>';
 }
 
 /* ============================================================================
@@ -7117,7 +7292,10 @@ function renderEvalPanel(kind, state) {
     (ev.sourced ? '<p class="hint" style="margin:4px 0 0">Figures taken from published sources via web search.</p>' : '') +
     (ev.notes ? '<p class="hint" style="margin:6px 0 0">' + esc(ev.notes) + '</p>' : '') +
     '<div class="chip-row" style="margin-top:8px">' +
-    '<button class="btn btn-sm" data-eval="' + kind + '">Re-evaluate</button>' +
+    (kind === 'diet' && ev.stale && ev.mealSigs
+      ? '<button class="btn btn-sm btn-primary" data-eval="diet">Evaluate the changed meals</button>' +
+        '<button class="btn btn-sm" data-eval="diet" data-full="1">Re-evaluate the whole day</button>'
+      : '<button class="btn btn-sm" data-eval="' + kind + '" data-full="1">Re-evaluate</button>') +
     (kind === 'diet' ? '<button class="btn btn-sm" data-lookup="1">Look up on the web</button>' : '') +
     '<button class="btn btn-sm" data-evalshow="' + kind + '">See the breakdown</button>' +
     (kind === 'workout' && e.exerciseDetailsOriginal ? '<button class="btn btn-sm" data-evalrevert="1">Restore my original wording</button>' : '') +
@@ -8111,14 +8289,14 @@ function wire() {
 
   /* ---- AI evaluation of diet and workouts ---- */
   let pendingEval = {};
-  async function doEval(kind) {
+  async function doEval(kind, full) {
     const cur = State.editingId ? State.entries.find(x => x.id === State.editingId) : null;
     if (!cur) { flushDraft(); }
     const target = State.editingId ? State.entries.find(x => x.id === State.editingId) : null;
     if (!target) { toast('Save the day first, then evaluate it', true); return; }
     renderEvalPanel(kind, 'loading');
     try {
-      const r = kind === 'diet' ? await evaluateDiet(target) : await evaluateWorkout(target);
+      const r = kind === 'diet' ? await evaluateDiet(target, { full: !!full }) : await evaluateWorkout(target);
       pendingEval[kind] = r.data;
       renderEvalPanel(kind, { review: r.data });
     } catch (e) { renderEvalPanel(kind, { error: e.message || 'failed' }); }
@@ -8156,7 +8334,7 @@ function wire() {
     }
     if (ev.target.closest('[data-lkcancel]')) { ev.preventDefault(); lookupResult = null; renderEvalPanel('diet'); return; }
     const run = ev.target.closest('[data-eval]');
-    if (run) { ev.preventDefault(); doEval(run.dataset.eval); return; }
+    if (run) { ev.preventDefault(); doEval(run.dataset.eval, run.dataset.full === '1'); return; }
     const ap = ev.target.closest('[data-evalapply]');
     if (ap) {
       ev.preventDefault();
@@ -10004,6 +10182,15 @@ const AutoNut = {
     /* 1. what the client stated wins outright */
     const dec = (typeof declaredMacros === 'function') ? declaredMacros(t) : null;
 
+    /* 1b. a verified branded item (Musashi whey): the library's figures,
+       scaled by the count, with anything stated on the line folded in */
+    const ex = exactItem(t);
+    if (ex) {
+      const item = { meal: meal, text: t, name: ex.name, source: 'library' };
+      ['kcal', 'protein', 'carbs', 'fat', 'sugar', 'fibre'].forEach(k => item[k] = ex[k]);
+      return item;
+    }
+
     /* 2. their own history */
     let cached = null;
     try { cached = NutriCache.get(t); } catch (e) { cached = null; }
@@ -10083,32 +10270,28 @@ const AutoNut = {
     if (!all.length && !busy) { host.innerHTML = ''; return; }
 
     const sum = this.totals();
-    const badge = { stated: 'ok', history: 'ok', openfoodfacts: 'info' };
+    /* Items stay available, folded away, for checking where a number came
+       from; the chart is what shows by default. */
     const rows = all.map(i => i.unresolved
       ? '<li><span class="muted">' + esc(i.text.slice(0, 46)) + '</span> <span class="pill" style="background:var(--amber-soft);color:var(--amber)">needs Claude</span></li>'
       : '<li><b>' + esc((i.name || i.text).slice(0, 40)) + '</b> ' +
         '<span class="mono">' + (i.kcal || 0) + ' kcal · P' + (i.protein || 0) + '</span> ' +
         '<span class="pill" style="background:var(--' + (i.source === 'openfoodfacts' ? 'indigo' : 'teal') + '-soft);color:var(--' + (i.source === 'openfoodfacts' ? 'indigo' : 'teal') + ')">' +
-        (i.source === 'stated' ? 'your figures' : i.source === 'history' ? 'from your log' : 'Open Food Facts') + '</span>' +
+        (i.source === 'stated' ? 'your figures' : i.source === 'history' ? 'from your log' : i.source === 'library' ? 'verified' : 'Open Food Facts') + '</span>' +
         (i.assumed ? ' <span class="hint">portion assumed</span>' : '') + '</li>').join('');
 
     host.innerHTML =
-      '<div class="card" style="margin-top:10px"><div class="card-h" style="padding:8px 12px">' +
-      '<b style="font-size:.86rem">Running estimate</b>' +
+      '<div class="card nut-card"><div class="card-h" style="padding:8px 12px">' +
+      '<b style="font-size:.86rem">Estimate so far</b>' +
       (busy ? '<span class="pill" style="margin-left:8px">checking…</span>' : '') +
       '<span class="hint" style="margin-left:auto">no API cost</span></div>' +
-      '<div class="card-b" style="padding:10px 12px">' +
-      '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px">' +
-      '<span class="pill mono">' + sum.totals.kcal + ' kcal</span>' +
-      '<span class="pill mono">P ' + sum.totals.protein + ' g</span>' +
-      '<span class="pill mono">C ' + sum.totals.carbs + ' g</span>' +
-      '<span class="pill mono">F ' + sum.totals.fat + ' g</span>' +
-      '<span class="pill mono">sugar ' + sum.totals.sugar + ' g</span></div>' +
-      '<ul style="margin:0;padding-left:16px;font-size:.82rem;line-height:1.7">' + rows + '</ul>' +
+      '<div class="card-b" style="padding:10px 12px">' + nutPieHtml(sum.totals) +
       (sum.unresolved
-        ? '<p class="hint" style="margin:8px 0 0">' + sum.unresolved + ' item(s) could not be priced automatically. Use “Evaluate with Claude” for those.</p>'
-        : '<p class="hint" style="margin:8px 0 0">Everything priced without an API call. Claude evaluation is still available if you want a second opinion.</p>') +
+        ? '<p class="hint" style="margin:8px 0 0">' + sum.unresolved + ' item(s) not priced yet. “Evaluate with Claude” covers those.</p>' : '') +
+      '<details class="np-items"><summary>' + all.length + ' item' + (all.length === 1 ? '' : 's') + '</summary>' +
+      '<ul style="margin:6px 0 0;padding-left:16px;font-size:.82rem;line-height:1.7">' + rows + '</ul></details>' +
       '</div></div>';
+    if (typeof renderFormNutrition === 'function') renderFormNutrition();
   },
 
   reset() { this.results = {}; this.pending = {}; this.paint(); }
