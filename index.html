@@ -2199,7 +2199,12 @@ const FOODS_BUILTIN = [
   { name: 'Egg, whole', g: 50, aliases: ['egg', 'eggs', 'boiled egg', 'boiled eggs', 'omelette', 'omlette', 'fried egg'], per: 1, unit: 'each', serve: 2, kcal: 72, protein: 6.3, carbs: 0.4, sugar: 0.2, fat: 4.8, fibre: 0, sodium: 71 },
   { name: 'Paneer', aliases: ['paneer', 'cottage cheese indian'], per: 100, unit: 'g', serve: 100, kcal: 296, protein: 18.3, carbs: 3.6, sugar: 2.6, fat: 22.8, fibre: 0, sodium: 18 },
   { name: 'Paneer, low fat', aliases: ['low fat paneer', 'lite paneer'], per: 100, unit: 'g', serve: 100, kcal: 206, protein: 24, carbs: 4, sugar: 3, fat: 11, fibre: 0, sodium: 20 },
-  { name: 'Whey protein powder', aliases: ['whey', 'whey isolate', 'protein powder', 'musashi', 'musahi', 'protein isolate', 'wpi'], per: 30, unit: 'g', serve: 30, kcal: 113, protein: 25, carbs: 1.5, sugar: 0.8, fat: 0.7, fibre: 0, sodium: 60, conv: { scoop: 30 } },
+  /* `exact` marks a branded item whose figures the client has checked against
+     the pack. Its numbers are scaled by the logged count and win over a model
+     estimate or a remembered price, which can carry one scoop's protein
+     against two scoops' calories. Musashi whey: 24 g protein per 30 g scoop. */
+  { name: 'Musashi whey protein', exact: true, aliases: ['musashi', 'musahi', 'musashi protein', 'musahi protein', 'musashi powder', 'musahi powder', 'musashi whey', 'musahi whey', 'musashi protein powder', 'musahi protein powder', 'musashi whey protein', 'musashi 100 whey', 'musashi 100 whey protein', 'musashi whey protein powder', 'musashi 100 whey protein powder'], per: 30, unit: 'g', serve: 30, kcal: 113, protein: 24, carbs: 2, sugar: 1.5, fat: 1.5, fibre: 0, sodium: 60, conv: { scoop: 30 } },
+  { name: 'Whey protein powder', aliases: ['whey', 'whey isolate', 'protein powder', 'protein isolate', 'wpi'], per: 30, unit: 'g', serve: 30, kcal: 113, protein: 25, carbs: 1.5, sugar: 0.8, fat: 0.7, fibre: 0, sodium: 60, conv: { scoop: 30 } },
   { name: 'Cheese, cheddar', aliases: ['cheddar', 'cheese slice', 'tasty cheese', 'cheese'], per: 100, unit: 'g', serve: 30, kcal: 402, protein: 25, carbs: 1.3, sugar: 0.5, fat: 33, fibre: 0, sodium: 621, conv: { slice: 20 } },
   { name: 'Cream cheese', aliases: ['cream cheese'], per: 100, unit: 'g', serve: 30, kcal: 342, protein: 6, carbs: 4.1, sugar: 3.2, fat: 34, fibre: 0, sodium: 314, conv: { each: 15, tbsp: 15 } },
   { name: 'Butter', aliases: ['butter'], per: 100, unit: 'g', serve: 10, kcal: 717, protein: 0.9, carbs: 0.1, sugar: 0.1, fat: 81, fibre: 0, sodium: 11, conv: { tsp: 5, tbsp: 14 } },
@@ -2475,6 +2480,40 @@ function itemNutrition(raw) {
   return out;
 }
 
+/* ---- a verified branded item, priced from the library alone ----
+   Returns null unless the text is one item, the library knows it as `exact`,
+   and the amount was written rather than assumed. Figures the client wrote on
+   the line still win; a figure that is plainly per scoop ("24 g protein" on a
+   2-scoop line, or "per scoop") is multiplied by the count first. */
+function exactItem(text) {
+  const parts = splitItems(text);
+  if (parts.length !== 1) return null;
+  const it = itemNutrition(parts[0]);
+  if (!it.matched || it.estimated || it.suspect) return null;
+  const food = foodLibrary().find(f => f.name === it.food);
+  if (!food || !food.exact) return null;
+  const serve = food.serve || food.per || 1;
+  const n = it.amount / serve;                       /* scoops, serves, pieces */
+  const dec = (typeof declaredMacros === 'function') ? declaredMacros(text, { raw: true }) : null;
+  if (dec) Object.keys(dec).forEach(k => {
+    let v = dec[k];
+    const one = (food[k] || 0) * serve / (food.per || 1);
+    if (n > 1.01 && one > 0 && Math.abs(v - one) < Math.abs(v - one * n)) v = v * n;
+    it[k] = Math.round(v * 100) / 100;
+  });
+  it.name = food.name; it.count = Math.round(n * 100) / 100;
+  return it;
+}
+/* Put the library's figures on an already-priced item (a Claude estimate or a
+   remembered one) when the item is a verified branded food. */
+function withExact(item) {
+  const ex = exactItem(item.text || item.name || '');
+  if (!ex) return item;
+  const out = Object.assign({}, item, { verified: true });
+  MACROS.forEach(m => out[m] = ex[m]);
+  return out;
+}
+
 /* ---- macros for one day, broken down by meal ---- */
 function entryNutrition(e) {
   const meals = {}, totals = {}; MACROS.forEach(m => totals[m] = 0);
@@ -2504,9 +2543,15 @@ function nutritionFor(e) {
     if (_nutCache[key]) return _nutCache[key];
     const meals = {};
     MEAL_KEYS.forEach(k => meals[k] = []);
+    let corrected = false;
     ev.items.forEach(i => {
       const it = { text: i.text || i.name, matched: true, food: i.name, amount: i.qty, unit: i.unit, estimated: !!i.assumed, suspect: false, confidence: i.confidence };
       MACROS.forEach(m => it[m] = numOr0(i[m]));
+      /* Evaluations stored before a verified item was added can carry the
+         wrong macros for it (one scoop's protein on a two-scoop line). Correct
+         them on read, so old days are fixed without another API call. */
+      const fixed = withExact(it);
+      if (fixed !== it) { corrected = corrected || MACROS.some(m => fixed[m] !== it[m]); MACROS.forEach(m => it[m] = fixed[m]); it.verified = true; }
       (meals[i.meal] || meals.lunch).push(it);
     });
     /* ev.totals comes from storage and may predate a macro: sodium was added
@@ -2514,6 +2559,11 @@ function nutritionFor(e) {
        whole Nutrition average NaN. Fill every macro, coerced. */
     const totals = {};
     MACROS.forEach(m => totals[m] = numOr0(ev.totals && ev.totals[m]));
+    if (corrected) {
+      MACROS.forEach(m => totals[m] = 0);
+      MEAL_KEYS.forEach(k => meals[k].forEach(it => MACROS.forEach(m => totals[m] += it[m] || 0)));
+      MACROS.forEach(m => totals[m] = Math.round(totals[m] * 10) / 10);
+    }
     const n = {
       meals: meals, totals: totals, items: ev.items.length, matched: ev.items.length,
       coverage: ev.items.length ? 1 : null, hasFood: ev.items.length > 0,
@@ -4241,6 +4291,15 @@ const NutriCache = {
     const known = [], unknown = [];
     MEAL_KEYS.forEach(meal => {
       this.atoms(entry[meal]).forEach(t => {
+        /* A verified branded item is priced from the library, never from a
+           remembered price that may carry the wrong scaling. */
+        const ex = exactItem(t);
+        if (ex) {
+          const it = { meal: meal, text: t, name: ex.name, qty: ex.amount, unit: ex.unit, cached: true, verified: true, assumed: false, confidence: 'high' };
+          MACROS.forEach(m => it[m] = ex[m]);
+          known.push(it);
+          return;
+        }
         const hit = this.get(t);
         if (hit) known.push(Object.assign({}, hit, { meal: meal, text: t, cached: true }));
         else unknown.push({ meal: meal, text: t });
@@ -4709,7 +4768,7 @@ const workoutEvalFresh = e => { const v = workoutEval(e); return v && !v.stale ?
    Those declared values are ground truth and must never be overridden by an
    estimate — this is exactly why pasting the same text into a chat window
    gives a consistent answer. */
-function declaredMacros(text) {
+function declaredMacros(text, opts) {
   const out = {};
   const s = String(text || '');
   const grab = (re, key) => { const m = re.exec(s); if (m) out[key] = parseFloat(m[1]); };
@@ -4718,7 +4777,23 @@ function declaredMacros(text) {
   grab(/(\d+(?:\.\d+)?)\s*(?:g|gm|gms|grams?)\s*(?:of\s*)?fat/i, 'fat');
   grab(/(\d+(?:\.\d+)?)\s*(?:g|gm|gms|grams?)\s*(?:of\s*)?sugar/i, 'sugar');
   grab(/(\d+(?:\.\d+)?)\s*(?:kcal|cal|calories)/i, 'kcal');
-  return Object.keys(out).length ? out : null;
+  if (!Object.keys(out).length) return null;
+  /* "2 scoops musashi (24 g protein per scoop)" states one scoop's figures.
+     Used as they stand they put one scoop's protein against two scoops'
+     calories, so multiply them by the count when the line says "per" or
+     "each". exactItem() wants them unscaled, since it does its own check. */
+  if (!(opts && opts.raw) && /\b(per|each|a)\s+(scoop|serve|serving|piece|bar|tablet|sachet|slice|egg|cup|tbsp|tsp)s?\b|\beach\b/i.test(s)) {
+    const n = unitCount(s);
+    if (n > 1) Object.keys(out).forEach(k => out[k] = Math.round(out[k] * n * 100) / 100);
+  }
+  return out;
+}
+/* How many scoops, serves or pieces a line describes: "2 scoops" -> 2,
+   "two scoops" -> 2. Gram and millilitre amounts are not counts. */
+function unitCount(text) {
+  const t = prepItem(String(text || '').replace(/\([^)]*\)/g, ' '));
+  const q = quantitiesIn(t).find(x => x.unit !== 'g' && x.unit !== 'ml');
+  return q && q.qty > 0 ? q.qty : 1;
 }
 
 function dietEvalPrompt(e) {
@@ -4812,7 +4887,7 @@ function normaliseDietEval(raw, e) {
     kcal: numOr0(i.kcal), protein: numOr0(i.protein), carbs: numOr0(i.carbs),
     sugar: numOr0(i.sugar), fat: numOr0(i.fat), fibre: numOr0(i.fibre), sodium: numOr0(i.sodium),
     assumed: !!i.assumed, confidence: /^(high|medium|low)$/.test(i.confidence) ? i.confidence : 'medium'
-  }));
+  })).map(i => withExact(i));   /* verified branded items keep their checked figures */
   const totals = {};
   MACROS.forEach(m => totals[m] = 0);
   items.forEach(i => MACROS.forEach(m => totals[m] += (i[m] || 0)));
@@ -10004,6 +10079,15 @@ const AutoNut = {
     /* 1. what the client stated wins outright */
     const dec = (typeof declaredMacros === 'function') ? declaredMacros(t) : null;
 
+    /* 1b. a verified branded item (Musashi whey): the library's figures,
+       scaled by the count, with anything stated on the line folded in */
+    const ex = exactItem(t);
+    if (ex) {
+      const item = { meal: meal, text: t, name: ex.name, source: 'library' };
+      ['kcal', 'protein', 'carbs', 'fat', 'sugar', 'fibre'].forEach(k => item[k] = ex[k]);
+      return item;
+    }
+
     /* 2. their own history */
     let cached = null;
     try { cached = NutriCache.get(t); } catch (e) { cached = null; }
@@ -10089,7 +10173,7 @@ const AutoNut = {
       : '<li><b>' + esc((i.name || i.text).slice(0, 40)) + '</b> ' +
         '<span class="mono">' + (i.kcal || 0) + ' kcal · P' + (i.protein || 0) + '</span> ' +
         '<span class="pill" style="background:var(--' + (i.source === 'openfoodfacts' ? 'indigo' : 'teal') + '-soft);color:var(--' + (i.source === 'openfoodfacts' ? 'indigo' : 'teal') + ')">' +
-        (i.source === 'stated' ? 'your figures' : i.source === 'history' ? 'from your log' : 'Open Food Facts') + '</span>' +
+        (i.source === 'stated' ? 'your figures' : i.source === 'history' ? 'from your log' : i.source === 'library' ? 'verified' : 'Open Food Facts') + '</span>' +
         (i.assumed ? ' <span class="hint">portion assumed</span>' : '') + '</li>').join('');
 
     host.innerHTML =
