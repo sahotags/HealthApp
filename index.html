@@ -6,7 +6,7 @@
 <title>Daily Log</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --canvas:#FFF9F4; --surface:#FFFFFF; --surface2:#FFF2E7; --surface3:#FFE0C7;
@@ -518,14 +518,87 @@ tbody tr:nth-child(5){animation-delay:.05s} tbody tr:nth-child(n+6){animation-de
 #acctbar button{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:3px 9px;font-size:.76rem;cursor:pointer}
 
 /* ==========================================================================
+   TODAY — diet and exercise for one day on one screen, with the week beside
+   it. Every block is a summary; tapping one opens the fields behind it (the
+   bottom sheet on a phone, the full form on a desktop).
+   ========================================================================== */
+.td-head{display:flex;align-items:center;gap:6px;margin-bottom:12px}
+.td-nav{width:40px;height:40px;border:0;background:none;border-radius:12px;cursor:pointer;color:var(--ink2);display:grid;place-items:center}
+.td-nav[disabled]{color:var(--ink3);cursor:default}
+.td-nav svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.td-head .mid{flex:1;text-align:center;min-width:0}
+.td-head .mid b{display:block;font-size:1.25rem;letter-spacing:-.02em;color:var(--ink)}
+.td-head .mid span{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--ink2);margin-top:2px}
+.td-plan{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.td-plan span{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:7px 11px;font-size:.82rem;color:var(--ink2);line-height:1.35}
+.td-plan span b{color:var(--ink)}
+.td-plan span.warn{border-color:var(--amber);background:var(--amber-soft)}
+.td-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.td-grid .card-b{padding-top:10px}
+.td-bars{display:grid;gap:8px;margin:12px 0 4px}
+.td-bar{display:grid;grid-template-columns:62px 1fr auto;gap:8px;align-items:center;font-size:.8rem;color:var(--ink2)}
+.td-bar .tr{height:7px;border-radius:4px;background:var(--surface3);overflow:hidden}
+.td-bar .tr i{display:block;height:100%;border-radius:4px;background:var(--teal)}
+.td-bar .tr i.hi{background:var(--crimson)}
+.td-bar b{font-family:var(--mono);font-weight:600;color:var(--ink);font-size:.78rem;white-space:nowrap}
+.td-row{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line-soft);cursor:pointer;
+  width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit;color:inherit}
+.td-row:first-child{border-top:0}
+.td-row .l{flex:0 0 78px;font-size:.78rem;font-weight:600;color:var(--ink2);padding-top:1px}
+.td-row .tx{flex:1;min-width:0;font-size:.85rem;color:var(--ink);line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.td-row .tx.none{color:var(--muted)}
+.td-row .r{flex:0 0 auto;text-align:right;font-family:var(--mono);font-size:.78rem;color:var(--ink2);white-space:nowrap}
+.td-row .r b{display:block;color:var(--ink);font-weight:600}
+.td-lift{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line-soft);font-size:.85rem}
+.td-lift:first-child{border-top:0}
+.td-lift .n{flex:1;min-width:0}
+.td-lift .s{font-family:var(--mono);font-size:.78rem;color:var(--ink2);text-align:right}
+.td-stats{display:flex;gap:6px;margin:4px 0 10px}
+.td-stats div{flex:1;background:var(--surface2);border-radius:12px;padding:8px 6px;text-align:center;font-size:.7rem;color:var(--ink2)}
+.td-stats b{display:block;font-family:var(--mono);font-size:1rem;color:var(--ink)}
+.td-add{margin-top:10px;width:100%;justify-content:center}
+.td-mini{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+.td-mini > div{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;min-width:0}
+.td-mini > div.done{border-color:var(--teal-soft)}
+.td-mini em{display:block;font-style:normal;font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink2)}
+.td-mini span{display:block;font-family:var(--mono);font-size:.8rem;color:var(--ink);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.td-mini span.none{font-family:var(--sans);color:var(--muted)}
+.td-mini button{margin-top:6px;min-height:30px;border:0;background:var(--teal-soft);color:var(--teal);font:700 .72rem var(--sans);padding:5px 10px;border-radius:12px;cursor:pointer}
+.td-week{width:100%;border-collapse:collapse;font-size:.8rem}
+.td-week th{font-size:.68rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--ink2);text-align:right;padding:4px 6px 6px}
+.td-week th:first-child,.td-week td:first-child{text-align:left}
+.td-week td{padding:8px 6px;border-top:1px solid var(--line-soft);text-align:right;font-family:var(--mono);white-space:nowrap}
+.td-week td.tr{font-family:var(--sans);max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.td-week tr[data-tdgo]{cursor:pointer}
+.td-week tr.cur td{background:var(--teal-soft)}
+.td-week tr.avg td{font-weight:700;border-top:2px solid var(--line)}
+.td-week .lo{color:var(--crimson)}
+.td-week-card{margin-top:0}
+.td-more{background:var(--surface);border:1px solid var(--line);border-radius:16px;margin-bottom:12px}
+.td-more > summary{cursor:pointer;padding:14px 16px;list-style:none;display:flex;flex-direction:column;gap:2px}
+.td-more > summary::-webkit-details-marker{display:none}
+.td-more > summary b{font-size:.95rem;color:var(--ink)}
+.td-more > summary b::after{content:' ▸';color:var(--ink3)}
+.td-more[open] > summary b::after{content:' ▾'}
+.td-more > summary span{font-size:.8rem;color:var(--ink2)}
+.td-more-b{padding:0 12px 14px}
+@media (max-width:820px){
+  .td-grid{grid-template-columns:1fr}
+  .td-mini{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .td-mini > div{padding:9px 10px}
+  .td-week td.tr{max-width:92px}
+  .td-week .wk{display:none}
+  .td-more-b{padding:0 8px 12px}
+}
+
+/* ==========================================================================
    MOBILE SHELL
-   On a phone the home screen stops being a form. It becomes five cards that
-   show what is already logged; tapping one slides up a sheet holding the real
+   On a phone the home screen is the Today view (diet and exercise at a
+   glance); tapping a block there slides up a sheet holding the real
    fieldset — the same DOM node, moved, not copied — so every existing
    listener, the autosave and the parsers keep working untouched.
    ========================================================================== */
-#mtabs,#msheet,#v-home{display:none}
-#mhead{display:none}
+#mtabs,#msheet{display:none}
 
 @media (max-width:820px){
   body{padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}
@@ -557,70 +630,6 @@ tbody tr:nth-child(5){animation-delay:.05s} tbody tr:nth-child(n+6){animation-de
   }
   #mtabs button.add .pill svg{stroke-width:2.5}
   #mtabs button.add{color:var(--teal);font-weight:700}
-
-  /* the card home */
-  #v-home.on{display:block}
-  #mhead{display:flex;align-items:center;gap:6px;margin-bottom:10px}
-  #mhead .nav{
-    width:40px;height:40px;border:0;background:none;border-radius:12px;cursor:pointer;
-    color:var(--ink2);display:grid;place-items:center;
-  }
-  #mhead .nav[disabled]{color:var(--ink3)}
-  #mhead .nav svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;
-    stroke-linecap:round;stroke-linejoin:round}
-  #mhead .mid{flex:1;text-align:center;min-width:0}
-  #mhead .mid b{display:block;font-size:1.25rem;letter-spacing:-.02em;color:var(--ink)}
-  #mhead .mid span{display:block;font-family:var(--mono);font-size:11px;letter-spacing:.06em;color:var(--ink2);margin-top:2px}
-
-  #mprog{display:flex;align-items:center;gap:10px;margin:0 0 12px}
-  #mprog .track{flex:1;height:6px;border-radius:3px;background:var(--surface3);overflow:hidden}
-  #mprog .track i{display:block;height:100%;background:var(--prim);border-radius:3px;transition:width .3s ease}
-  #mprog .n{font-family:var(--mono);font-size:11px;color:var(--ink2);white-space:nowrap}
-
-  .mcard{
-    display:block;width:100%;text-align:left;background:var(--surface);
-    border:1px solid var(--line);border-radius:16px;padding:13px 14px;margin-bottom:10px;
-    font:inherit;color:inherit;cursor:pointer;
-    transition:transform .14s ease, box-shadow .14s ease;
-  }
-  .mcard:active{transform:scale(.985);box-shadow:var(--shadow)}
-  .mcard .top{display:flex;align-items:center;gap:13px}
-  .mcard .ic{
-    width:40px;height:40px;flex:0 0 40px;border-radius:13px;display:grid;place-items:center;
-    background:var(--surface2);color:var(--ink3);
-  }
-  .mcard.done .ic{background:var(--teal-soft);color:var(--teal)}
-  .mcard .ic svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;
-    stroke-linecap:round;stroke-linejoin:round}
-  .mcard .tx{flex:1;min-width:0}
-  .mcard .tx b{display:block;font-size:.95rem;font-weight:600;color:var(--ink)}
-  .mcard .tx span{
-    display:block;font-family:var(--mono);font-size:.8rem;color:var(--ink2);margin-top:1px;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  }
-  .mcard .tx span.none{font-family:var(--sans);color:var(--muted)}
-  .mcard .go{flex:0 0 auto;color:var(--ink3);display:grid;place-items:center}
-  .mcard .go svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;
-    stroke-linecap:round;stroke-linejoin:round}
-
-  /* yesterday, visibly not today's data, one tap to carry forward */
-  .myest{
-    display:flex;align-items:center;gap:10px;margin-top:11px;padding:8px 11px;
-    background:var(--canvas);border:1px dashed var(--line);border-radius:12px;
-  }
-  .myest .t{flex:1;min-width:0}
-  .myest .t em{
-    display:block;font-style:normal;font-size:10px;font-weight:600;color:var(--muted);
-    letter-spacing:.06em;text-transform:uppercase;
-  }
-  .myest .t span{
-    display:block;font-family:var(--mono);font-size:.75rem;color:var(--muted);margin-top:2px;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  }
-  .myest button{
-    flex:0 0 auto;border:0;background:var(--teal-soft);color:var(--teal);
-    font:700 .75rem var(--sans);padding:7px 13px;border-radius:14px;cursor:pointer;min-height:32px;
-  }
 
   /* bottom sheet */
   #msheet{display:block;position:fixed;inset:0;z-index:80;pointer-events:none}
@@ -900,6 +909,116 @@ tbody tr:nth-child(5){animation-delay:.05s} tbody tr:nth-child(n+6){animation-de
 .np-legend .hint{text-align:right}
 .np-items{margin-top:8px;font-size:.82rem}
 .np-items summary{cursor:pointer;color:var(--muted,#8A6A55)}
+
+/* ==========================================================================
+   CARTOON THEME (Dec 2026)
+   Bright, flat, cheerful: sky-blue page, sunshine-yellow primary, white
+   cards with a bold ink outline and a hard offset shadow, rounded type for
+   headings. Tokens only where possible, so every component follows.
+   Contrast: ink on yellow 13:1; --teal (blue as text) on white 6.2:1;
+   --ink2 on white 8.9:1; --muted on white 5.0:1.
+   ========================================================================== */
+:root{
+  --outline:#1D1B33;
+  --canvas:#BFE6FF;
+  --surface:#FFFFFF;
+  --surface2:#FFF8D6;
+  --surface3:#FFE97A;
+  --line:#1D1B33;
+  --line-soft:#E6E1C8;
+  --ink:#1D1B33;
+  --ink2:#3D3A5C;
+  --ink3:#8F8BA8;
+  --muted:#66627F;
+  --prim:#FFD90F;
+  --prim-deep:#F2B705;
+  --on-prim:#1D1B33;
+  --teal:#1F5FBF;
+  --teal-soft:#DCEBFF;
+  --indigo:#2F49B5;
+  --indigo-soft:#E0E6FF;
+  --amber:#8A5A00;
+  --amber-soft:#FFF0B3;
+  --crimson:#C8235A;
+  --crimson-soft:#FFE0EC;
+  --moss:#2E7D32;
+  --moss-soft:#DDF3DE;
+  --r:18px; --r-sm:12px;
+  --shadow:3px 3px 0 var(--outline);
+  --shadow-lift:5px 5px 0 var(--outline);
+  --display:'Fredoka','IBM Plex Sans',-apple-system,BlinkMacSystemFont,sans-serif;
+}
+body{
+  background:
+    radial-gradient(120px 46px at 12% 9%, rgba(255,255,255,.95) 60%, transparent 62%),
+    radial-gradient(90px 38px at 18% 7%, rgba(255,255,255,.95) 60%, transparent 62%),
+    radial-gradient(140px 50px at 82% 16%, rgba(255,255,255,.9) 60%, transparent 62%),
+    radial-gradient(100px 40px at 88% 13%, rgba(255,255,255,.9) 60%, transparent 62%),
+    linear-gradient(180deg,#8FD3FF 0%, #BFE6FF 45%, #E3F5FF 100%);
+  background-attachment:fixed;
+}
+h1,h2,h3,h4,.brand b,.td-head .mid b,.kpi .v,.section-t h2{font-family:var(--display);font-weight:600;letter-spacing:0}
+.topbar{background:var(--prim);border-bottom:3px solid var(--outline);box-shadow:none;backdrop-filter:none}
+.brand b{font-size:19px}
+.brand span,.topbar .save-state{color:var(--ink2)}
+nav.tabs button{color:var(--ink);font-weight:600}
+nav.tabs button:hover{background:rgba(255,255,255,.55)}
+.tabs button[aria-current="true"], nav.tabs button[aria-current="true"]{
+  background:var(--surface);color:var(--ink);border:2px solid var(--outline);box-shadow:2px 2px 0 var(--outline);
+}
+.card,.ribbon-card,.kpi,.td-more,.td-mini > div,.td-plan span{
+  background:var(--surface);border:2.5px solid var(--outline);box-shadow:var(--shadow);
+}
+.card:hover{box-shadow:var(--shadow)}
+.card-h{background:var(--surface2);border-bottom:2px solid var(--outline)}
+.section-t .rule{background:var(--outline);height:2px;opacity:.25}
+.section-t h2{color:var(--ink)}
+.btn{border:2px solid var(--outline);border-radius:999px;font-weight:600;box-shadow:2px 2px 0 var(--outline)}
+.btn:hover{background:var(--surface2);border-color:var(--outline)}
+.btn:active{transform:translate(2px,2px);box-shadow:none}
+.btn-primary,.btn-primary:hover{background:var(--prim);border-color:var(--outline);color:var(--on-prim);box-shadow:2px 2px 0 var(--outline);filter:none}
+.btn-danger{color:var(--crimson);border-color:var(--crimson);box-shadow:2px 2px 0 var(--crimson)}
+.pill{border:1.5px solid currentColor}
+input,select,textarea{background:#fff;border:2px solid var(--outline)}
+input:focus,select:focus,textarea:focus{border-color:var(--teal);box-shadow:0 0 0 3px var(--teal-soft)}
+th{background:var(--surface2)}
+tbody tr:hover{background:var(--surface2)}
+.seg button[aria-pressed="true"]{background:var(--prim);color:var(--on-prim);font-weight:700}
+/* Today */
+.td-head .mid b{font-size:1.6rem}
+.td-head .mid span{color:var(--ink2);font-weight:600}
+.td-nav{background:var(--surface);border:2px solid var(--outline);box-shadow:2px 2px 0 var(--outline);border-radius:50%}
+.td-nav[disabled]{opacity:.35;box-shadow:none}
+.td-plan span{border-radius:999px;font-weight:500;color:var(--ink)}
+.td-plan span.warn{background:var(--prim);border-color:var(--outline)}
+.td-bar .tr{height:10px;border:1.5px solid var(--outline);background:#fff}
+.td-bar .tr i{background:var(--teal)}
+.td-bar .tr i.hi{background:var(--crimson)}
+.td-stats div{background:var(--prim);border:2px solid var(--outline);color:var(--ink)}
+.td-stats div:nth-child(2){background:#9BE08F}
+.td-stats div:nth-child(3){background:#FFB3D1}
+.td-stats div:nth-child(4){background:#A9D8FF}
+.td-row .l{color:var(--teal);font-family:var(--display);font-weight:600;font-size:.88rem}
+.td-mini > div.done{background:#FFF8D6}
+.td-mini em{color:var(--teal)}
+.td-mini button{background:var(--prim);color:var(--ink);border:2px solid var(--outline)}
+.td-week tr.cur td{background:var(--prim)}
+.td-week tr.avg td{border-top:2.5px solid var(--outline)}
+.td-more > summary b{font-family:var(--display);font-size:1.05rem}
+.muted,.hint,.eyebrow,.kpi .k,label{color:var(--muted)}
+@media (max-width:820px){
+  #mtabs{background:var(--prim);border-top:3px solid var(--outline);box-shadow:none}
+  #mtabs button{color:var(--ink);font-weight:600}
+  #mtabs button[aria-current="true"]{color:var(--teal);font-weight:800}
+  #mtabs button.add .pill{background:#fff;color:var(--ink);border:2.5px solid var(--outline);box-shadow:2px 2px 0 var(--outline)}
+  #mtabs button.add{color:var(--ink)}
+  #msheet .panel{border:3px solid var(--outline);border-bottom:0;box-shadow:0 -4px 0 var(--outline)}
+  #msheet .sh{background:var(--prim);border-bottom:2.5px solid var(--outline);border-radius:21px 21px 0 0}
+  #msheet .grab{background:var(--prim);border-radius:21px 21px 0 0}
+  #msheet .grab i{background:var(--outline)}
+  #msheet .sh button.x{background:#fff;color:var(--ink);border:2.5px solid var(--outline)}
+  #msheet .body .m-time{background:var(--prim);color:var(--ink);border:1.5px solid var(--outline)}
+}
 </style>
 </head>
 <body>
@@ -966,11 +1085,10 @@ tbody tr:nth-child(5){animation-delay:.05s} tbody tr:nth-child(n+6){animation-de
     <div class="brand"><b>Daily Log</b><span id="brandSub">health record</span></div>
     <span class="save-state" id="saveState" title="Storage status"><i></i><span>Loading</span></span>
     <nav class="tabs" id="tabs">
-      <button data-v="dash" aria-current="true">Dashboard</button>
+      <button data-v="today" aria-current="true">Today</button>
+      <button data-v="dash">Dashboard</button>
       <button data-v="log">Entries</button>
-      <button data-v="entry">Add</button>
-      <button data-v="train">Training</button>
-      <button data-v="nut">Nutrition</button>
+      <button data-v="entry">Full form</button>
       <button data-v="med">Profile</button>
       <button data-v="data" id="tab-data">Data</button>
     </nav>
@@ -979,8 +1097,135 @@ tbody tr:nth-child(5){animation-delay:.05s} tbody tr:nth-child(n+6){animation-de
 
 <main>
   <div class="banner" id="banner"></div>
+  <!-- ============ TODAY: diet and exercise in one place ============ -->
+  <section class="view on" id="v-today">
+    <div class="td-head">
+      <button class="td-nav" id="tdPrev" aria-label="Previous day"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"></path></svg></button>
+      <div class="mid"><b id="tdTitle">Today</b><span id="tdDate"></span></div>
+      <button class="td-nav" id="tdNext" aria-label="Next day"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"></path></svg></button>
+    </div>
+    <div id="tdPlan"></div>
+    <div class="td-grid">
+      <div class="card td-diet"><div class="card-h"><h3>Diet</h3><div class="spacer"></div><span class="hint" id="tdDietHint"></span></div>
+        <div class="card-b" id="tdDiet"></div></div>
+      <div class="card td-ex"><div class="card-h"><h3>Exercise</h3><div class="spacer"></div><span class="hint" id="tdExHint"></span></div>
+        <div class="card-b" id="tdEx"></div></div>
+    </div>
+    <div class="td-mini" id="tdMini"></div>
+    <div class="card td-week-card"><div class="card-h"><h3>Last 7 days</h3><div class="spacer"></div><span class="hint">tap a day to open it</span></div>
+      <div class="card-b" id="tdWeek"></div></div>
+
+    <div class="section-t"><h2>Trends and detail</h2><div class="rule"></div></div>
+    <details class="td-more" id="tdNut">
+      <summary><b>Nutrition</b><span>calories, protein, sugar by day · item breakdown · food library</span></summary>
+      <div class="td-more-b">
+    <div class="card">
+      <div class="card-h"><div><div class="eyebrow">Estimated from what you wrote</div>
+        <h3 style="margin-top:2px">Nutrition</h3></div>
+        <div class="spacer"></div>
+        <div class="seg" id="nutRange">
+          <button data-d="7">7d</button><button data-d="30" aria-pressed="true">30d</button>
+          <button data-d="90">90d</button><button data-d="0">All</button>
+        </div>
+      </div>
+      <div class="card-b" style="padding-top:0">
+        <p class="muted" style="font-size:13px;margin:12px 0 0">These are estimates. Portions are read from your own wording, and anything unrecognised is listed below rather than guessed at. Treat them as trends, not measurements.</p>
+      </div>
+    </div>
+    <div class="kpis" id="nutKpis"></div>
+
+    <div class="section-t"><h2>Calories per day</h2><div class="rule"></div></div>
+    <div class="card"><div class="card-b"><svg class="chart" id="chKcal"></svg></div></div>
+
+    <div class="two" style="margin-top:14px">
+      <div class="card"><div class="card-h"><h3>Protein per day</h3></div><div class="card-b"><svg class="chart" id="chProtein"></svg></div></div>
+      <div class="card"><div class="card-h"><h3>Sugar per day</h3></div><div class="card-b"><svg class="chart" id="chSugar"></svg></div></div>
+    </div>
+    <div class="two" style="margin-top:14px">
+      <div class="card"><div class="card-h"><h3>Where the energy comes from</h3></div><div class="card-b"><div class="bars" id="macroSplit"></div></div></div>
+      <div class="card"><div class="card-h"><h3>Average calories by meal</h3></div><div class="card-b"><div class="bars" id="mealSplit"></div></div></div>
+    </div>
+
+    <div class="section-t"><h2>A single day, item by item</h2><div class="rule"></div>
+      <input type="date" id="nutDate" aria-label="Day to show" style="width:auto"></div>
+    <div class="card"><div class="card-b" id="dayBreak"></div></div>
+
+    <div class="section-t"><h2>Not recognised</h2><div class="rule"></div><span class="hint" id="unmatchedCount"></span></div>
+    <div class="card"><div class="card-b" id="unmatched"></div></div>
+
+    <div class="section-t"><h2>Food library</h2><div class="rule"></div>
+      <input type="search" id="foodSearch" placeholder="search foods" style="width:auto;max-width:200px">
+      <button class="btn btn-sm" id="btnAddFood">Add a food</button></div>
+    <div class="card"><div class="card-h"><h3>Your foods</h3><span class="hint">these override the reference table</span></div>
+      <div class="card-b table-scroll" id="myFoods"></div></div>
+    <div class="card" style="margin-top:14px"><div class="card-h"><h3>Reference foods</h3><span class="hint" id="builtCount"></span></div>
+      <div class="card-b table-scroll" id="builtFoods"></div></div>
+      </div>
+    </details>
+    <details class="td-more" id="tdTrain">
+      <summary><b>Training</b><span>volume, strength over time, balance, exercises to avoid</span></summary>
+      <div class="td-more-b">
+    <div class="card">
+      <div class="card-h"><div><div class="eyebrow">Read from your workout notes</div>
+        <h3 style="margin-top:2px">Training</h3></div>
+        <div class="spacer"></div>
+        <div class="seg" id="trainRange">
+          <button data-d="7">7d</button><button data-d="30" aria-pressed="true">30d</button>
+          <button data-d="90">90d</button><button data-d="0">All</button>
+        </div>
+      </div>
+      <div class="card-b" style="padding-top:0">
+        <p class="muted" style="font-size:13px;margin:12px 0 0">Sets, reps, weights and holds are read from what you wrote. Walking distance comes from the walk field; other activities are picked out of the activity notes. Anything not understood is listed at the foot of this panel rather than guessed at.</p>
+      </div>
+    </div>
+    <div class="kpis" id="trainKpis"></div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-h"><h3>Exercises to avoid — found in your log</h3><div class="spacer"></div><span class="hint" id="avoidCount"></span></div>
+      <div class="card-b" id="avoidHits"></div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-h"><h3>How sharply load has changed</h3></div>
+      <div class="card-b" id="ramp"></div>
+    </div>
+
+    <div class="section-t"><h2>Lifting volume by week</h2><div class="rule"></div><span class="hint">weight × sets × reps</span></div>
+    <div class="card"><div class="card-b"><svg class="chart" id="chVolume"></svg></div></div>
+
+    <div class="two" style="margin-top:14px">
+      <div class="card"><div class="card-h"><h3>Walking, daily</h3></div><div class="card-b"><svg class="chart" id="chWalkDaily"></svg></div></div>
+      <div class="card"><div class="card-h"><h3>Active minutes, daily</h3><span class="hint">walk + gym + other</span></div><div class="card-b"><svg class="chart" id="chActive"></svg></div></div>
+    </div>
+
+    <div class="section-t"><h2>Balance</h2><div class="rule"></div><span class="hint" id="balanceNote"></span></div>
+    <div class="two">
+      <div class="card"><div class="card-h"><h3>By movement pattern</h3></div><div class="card-b"><div class="bars" id="patternMix"></div></div></div>
+      <div class="card"><div class="card-h"><h3>By muscle group</h3></div><div class="card-b"><div class="bars" id="muscleMix"></div></div></div>
+    </div>
+    <div class="two" style="margin-top:14px">
+      <div class="card"><div class="card-h"><h3>Push against pull</h3></div><div class="card-b" id="pushPull"></div></div>
+      <div class="card"><div class="card-h"><h3>Last worked</h3></div><div class="card-b" id="recency"></div></div>
+    </div>
+
+    <div class="section-t"><h2>Strength over time</h2><div class="rule"></div>
+      <select id="liftPick" aria-label="Which lift to chart" style="width:auto;max-width:230px"></select></div>
+    <div class="card"><div class="card-b"><svg class="chart" id="chLift"></svg>
+      <p class="hint" id="liftNote" style="margin:8px 0 0"></p>
+      <p class="hint" style="margin:4px 0 0">Estimated 1RM uses the Epley formula and is only shown for sets of 12 reps or fewer, where it is reasonably reliable. It is an estimate, not a tested maximum.</p></div></div>
+
+    <div class="section-t"><h2>A single session</h2><div class="rule"></div>
+      <input type="date" id="trainDate" aria-label="Day to show" style="width:auto"></div>
+    <div class="card"><div class="card-b" id="trainBreak"></div></div>
+
+    <div class="section-t"><h2>Lines not recognised</h2><div class="rule"></div><span class="hint" id="trainUnCount"></span></div>
+    <div class="card"><div class="card-b" id="trainUnmatched"></div></div>
+      </div>
+    </details>
+  </section>
+
   <!-- ============ DASHBOARD ============ -->
-  <section class="view on" id="v-dash">
+  <section class="view" id="v-dash">
     <div class="card" style="margin-bottom:16px">
       <div class="card-h">
         <div><div class="eyebrow">Integrative health review</div><h3 style="margin-top:2px">Daily briefing</h3></div>
@@ -1209,109 +1454,7 @@ tbody tr:nth-child(5){animation-delay:.05s} tbody tr:nth-child(n+6){animation-de
     </div>
   </section>
 
-  <!-- ============ TRAINING ============ -->
-  <section class="view" id="v-train">
-    <div class="card">
-      <div class="card-h"><div><div class="eyebrow">Read from your workout notes</div>
-        <h3 style="margin-top:2px">Training</h3></div>
-        <div class="spacer"></div>
-        <div class="seg" id="trainRange">
-          <button data-d="7">7d</button><button data-d="30" aria-pressed="true">30d</button>
-          <button data-d="90">90d</button><button data-d="0">All</button>
-        </div>
-      </div>
-      <div class="card-b" style="padding-top:0">
-        <p class="muted" style="font-size:13px;margin:12px 0 0">Sets, reps, weights and holds are read from what you wrote. Walking distance comes from the walk field; other activities are picked out of the activity notes. Anything not understood is listed at the foot of this tab rather than guessed at.</p>
-      </div>
-    </div>
-    <div class="kpis" id="trainKpis"></div>
 
-    <div class="card" style="margin-top:14px">
-      <div class="card-h"><h3>Exercises to avoid — found in your log</h3><div class="spacer"></div><span class="hint" id="avoidCount"></span></div>
-      <div class="card-b" id="avoidHits"></div>
-    </div>
-
-    <div class="card" style="margin-top:14px">
-      <div class="card-h"><h3>How sharply load has changed</h3></div>
-      <div class="card-b" id="ramp"></div>
-    </div>
-
-    <div class="section-t"><h2>Lifting volume by week</h2><div class="rule"></div><span class="hint">weight × sets × reps</span></div>
-    <div class="card"><div class="card-b"><svg class="chart" id="chVolume"></svg></div></div>
-
-    <div class="two" style="margin-top:14px">
-      <div class="card"><div class="card-h"><h3>Walking, daily</h3></div><div class="card-b"><svg class="chart" id="chWalkDaily"></svg></div></div>
-      <div class="card"><div class="card-h"><h3>Active minutes, daily</h3><span class="hint">walk + gym + other</span></div><div class="card-b"><svg class="chart" id="chActive"></svg></div></div>
-    </div>
-
-    <div class="section-t"><h2>Balance</h2><div class="rule"></div><span class="hint" id="balanceNote"></span></div>
-    <div class="two">
-      <div class="card"><div class="card-h"><h3>By movement pattern</h3></div><div class="card-b"><div class="bars" id="patternMix"></div></div></div>
-      <div class="card"><div class="card-h"><h3>By muscle group</h3></div><div class="card-b"><div class="bars" id="muscleMix"></div></div></div>
-    </div>
-    <div class="two" style="margin-top:14px">
-      <div class="card"><div class="card-h"><h3>Push against pull</h3></div><div class="card-b" id="pushPull"></div></div>
-      <div class="card"><div class="card-h"><h3>Last worked</h3></div><div class="card-b" id="recency"></div></div>
-    </div>
-
-    <div class="section-t"><h2>Strength over time</h2><div class="rule"></div>
-      <select id="liftPick" aria-label="Which lift to chart" style="width:auto;max-width:230px"></select></div>
-    <div class="card"><div class="card-b"><svg class="chart" id="chLift"></svg>
-      <p class="hint" id="liftNote" style="margin:8px 0 0"></p>
-      <p class="hint" style="margin:4px 0 0">Estimated 1RM uses the Epley formula and is only shown for sets of 12 reps or fewer, where it is reasonably reliable. It is an estimate, not a tested maximum.</p></div></div>
-
-    <div class="section-t"><h2>A single session</h2><div class="rule"></div>
-      <input type="date" id="trainDate" aria-label="Day to show" style="width:auto"></div>
-    <div class="card"><div class="card-b" id="trainBreak"></div></div>
-
-    <div class="section-t"><h2>Lines not recognised</h2><div class="rule"></div><span class="hint" id="trainUnCount"></span></div>
-    <div class="card"><div class="card-b" id="trainUnmatched"></div></div>
-  </section>
-
-  <!-- ============ NUTRITION ============ -->
-  <section class="view" id="v-nut">
-    <div class="card">
-      <div class="card-h"><div><div class="eyebrow">Estimated from what you wrote</div>
-        <h3 style="margin-top:2px">Nutrition</h3></div>
-        <div class="spacer"></div>
-        <div class="seg" id="nutRange">
-          <button data-d="7">7d</button><button data-d="30" aria-pressed="true">30d</button>
-          <button data-d="90">90d</button><button data-d="0">All</button>
-        </div>
-      </div>
-      <div class="card-b" style="padding-top:0">
-        <p class="muted" style="font-size:13px;margin:12px 0 0">These are estimates. Portions are read from your own wording, and anything unrecognised is listed below rather than guessed at. Treat them as trends, not measurements.</p>
-      </div>
-    </div>
-    <div class="kpis" id="nutKpis"></div>
-
-    <div class="section-t"><h2>Calories per day</h2><div class="rule"></div></div>
-    <div class="card"><div class="card-b"><svg class="chart" id="chKcal"></svg></div></div>
-
-    <div class="two" style="margin-top:14px">
-      <div class="card"><div class="card-h"><h3>Protein per day</h3></div><div class="card-b"><svg class="chart" id="chProtein"></svg></div></div>
-      <div class="card"><div class="card-h"><h3>Sugar per day</h3></div><div class="card-b"><svg class="chart" id="chSugar"></svg></div></div>
-    </div>
-    <div class="two" style="margin-top:14px">
-      <div class="card"><div class="card-h"><h3>Where the energy comes from</h3></div><div class="card-b"><div class="bars" id="macroSplit"></div></div></div>
-      <div class="card"><div class="card-h"><h3>Average calories by meal</h3></div><div class="card-b"><div class="bars" id="mealSplit"></div></div></div>
-    </div>
-
-    <div class="section-t"><h2>A single day, item by item</h2><div class="rule"></div>
-      <input type="date" id="nutDate" aria-label="Day to show" style="width:auto"></div>
-    <div class="card"><div class="card-b" id="dayBreak"></div></div>
-
-    <div class="section-t"><h2>Not recognised</h2><div class="rule"></div><span class="hint" id="unmatchedCount"></span></div>
-    <div class="card"><div class="card-b" id="unmatched"></div></div>
-
-    <div class="section-t"><h2>Food library</h2><div class="rule"></div>
-      <input type="search" id="foodSearch" placeholder="search foods" style="width:auto;max-width:200px">
-      <button class="btn btn-sm" id="btnAddFood">Add a food</button></div>
-    <div class="card"><div class="card-h"><h3>Your foods</h3><span class="hint">these override the reference table</span></div>
-      <div class="card-b table-scroll" id="myFoods"></div></div>
-    <div class="card" style="margin-top:14px"><div class="card-h"><h3>Reference foods</h3><span class="hint" id="builtCount"></span></div>
-      <div class="card-b table-scroll" id="builtFoods"></div></div>
-  </section>
 
   <!-- ============ MEDICAL ============ -->
   <section class="view" id="v-med">
@@ -5337,14 +5480,19 @@ function bindLabels(root) {
 }
 
 function switchView(v) {
+  /* Nutrition and Training are no longer pages of their own: they are panels
+     on Today. Old links to them open Today with that panel unfolded. */
+  let reveal = null;
+  if (v === 'nut' || v === 'train') { reveal = $(v === 'nut' ? '#tdNut' : '#tdTrain'); v = 'today'; }
+  if (v === 'home') v = 'today';
   if ($('#v-entry').classList.contains('on') && v !== 'entry' && typeof flushDraft === 'function') flushDraft();
   $$('#tabs button').forEach(b => b.setAttribute('aria-current', String(b.dataset.v === v)));
   $$('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
   if (v === 'dash') renderDash();
   if (v === 'log') { renderTable(); try { updateFilterCount(); } catch (e) { /* not wired yet */ } }
-  if (v === 'train') renderTraining();
-  if (v === 'nut') renderNutrition();
+  if (v === 'today') renderToday();
+  if (reveal) { reveal.open = true; setTimeout(() => reveal.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); }
   if (v === 'med') { renderGoals(); renderRole(); renderMedical(); }
   if (v === 'data') { renderStoreStats(); renderAiSetup(); renderBulkEval(); }
   try { bindLabels($('#v-' + v)); } catch (e) { /* labelling is never fatal */ }
@@ -6286,9 +6434,9 @@ function addUserFood(prefill) {
    so the colours are never the only label. Protein, carbs, fat colours were
    checked for colour-blind separation on the white card. */
 const NUT_SLICES = [
-  { k: 'protein', label: 'Protein', kcalPerG: 4, color: '#BF3D05' },
-  { k: 'carbs', label: 'Carbs', kcalPerG: 4, color: '#C8901B' },
-  { k: 'fat', label: 'Fat', kcalPerG: 9, color: '#4F65C9' }
+  { k: 'protein', label: 'Protein', kcalPerG: 4, color: '#1F5FBF' },
+  { k: 'carbs', label: 'Carbs', kcalPerG: 4, color: '#F2B705' },
+  { k: 'fat', label: 'Fat', kcalPerG: 9, color: '#E0498F' }
 ];
 function nutPieHtml(t) {
   const kc = NUT_SLICES.map(x => Math.max(0, (t[x.k] || 0) * x.kcalPerG));
@@ -6329,6 +6477,213 @@ function renderFormNutrition() {
   if (!n.items) { el.innerHTML = ''; return; }
   el.innerHTML = '<div class="card nut-card"><div class="card-b">' + nutPieHtml(n.totals) +
     '<p class="hint" style="margin:6px 0 0">Estimate so far · ' + Math.round((n.coverage || 0) * 100) + '% of items recognised</p></div></div>';
+}
+
+/* ============================================================================
+   TODAY — one screen for planning and logging diet and exercise
+   The day shown is the day loaded in the form, so whatever is typed (in the
+   phone sheet or the full form) shows here at once, before it is saved.
+   ============================================================================ */
+const TD_MEAL_LABEL = { breakfast: 'Breakfast', lunch: 'Lunch', inBetween: 'Snacks', dinner: 'Dinner' };
+const TD_FIBRE_TARGET = 25;
+function tdDate() { const f = $('#form').elements; return (f.date && f.date.value) || today(); }
+function tdDayEntry(d) {
+  if (d === tdDate()) return currentFormEntry();
+  return State.entries.find(x => x.date === d) || null;
+}
+function tdSets(l) {
+  if (!l.sets || !l.sets.length) return l.tut ? l.tut + 's hold' : '';
+  return l.sets.map(f => {
+    const rep = f.reps ? (f.sets > 1 ? f.sets + '×' : '') + f.reps : (f.sets > 1 ? f.sets + ' sets' : '');
+    return [rep, f.weight ? f.weight + ' kg' : ''].filter(Boolean).join(' @ ');
+  }).filter(Boolean).join(', ') + (l.tut ? (l.sets.some(f => f.reps || f.weight) ? ' · ' : '') + l.tut + 's hold' : '');
+}
+function tdBar(label, v, target, unit, capRed) {
+  const pct = target ? Math.min(100, Math.round(v / target * 100)) : 0;
+  return '<div class="td-bar"><span>' + label + '</span><div class="tr"><i' + (capRed && v > target ? ' class="hi"' : '') +
+    ' style="width:' + pct + '%"></i></div><b>' + Math.round(v) + (target ? ' / ' + Math.round(target) : '') + ' ' + unit + '</b></div>';
+}
+
+function renderToday() {
+  const host = $('#v-today'); if (!host) return;
+  const d = tdDate();
+  const isToday = d === today();
+  $('#tdTitle').textContent = isToday ? 'Today' : fmtDate(d);
+  $('#tdDate').textContent = (fmtDateFull(d) || d).toUpperCase();
+  $('#tdNext').disabled = d >= today();
+
+  const e = tdDayEntry(d) || { date: d };
+  const n = nutritionFor(e);
+  const t = trainingFor(e);
+  const kg = (e.weight != null && e.weight !== '' ? +e.weight : null) || latestWeightBefore(d) || latestWeight();
+  const pTarget = kg ? Math.round(kg * P().proteinPerKg) : null;
+  const tot = n.totals || {};
+
+  /* ---- diet ---- */
+  let dh = '';
+  if (n.hasFood) {
+    dh += (typeof nutPieHtml === 'function') ? nutPieHtml(tot) : '';
+    dh += '<div class="td-bars">' +
+      (pTarget ? tdBar('Protein', tot.protein || 0, pTarget, 'g') : '') +
+      tdBar('Fibre', tot.fibre || 0, TD_FIBRE_TARGET, 'g') +
+      '</div>';
+  }
+  dh += MEAL_KEYS.map(k => {
+    const txt = String(e[k] || '').trim();
+    const items = (n.meals && n.meals[k]) ? n.meals[k].filter(i => !i.note) : [];
+    const kc = items.reduce((s, i) => s + (i.kcal || 0), 0);
+    const pr = items.reduce((s, i) => s + (i.protein || 0), 0);
+    return '<button type="button" class="td-row" data-tdedit="food" data-tdfield="' + k + '">' +
+      '<span class="l">' + TD_MEAL_LABEL[k] + '</span>' +
+      '<span class="tx' + (txt ? '' : ' none') + '">' + esc(txt ? txt.replace(/\s*\n\s*/g, ' · ') : 'Tap to add') + '</span>' +
+      (txt && kc ? '<span class="r"><b>' + Math.round(kc) + '</b>P' + Math.round(pr) + '</span>' : '') + '</button>';
+  }).join('');
+  if (String(e.supplements || '').trim())
+    dh += '<button type="button" class="td-row" data-tdedit="food" data-tdfield="supplements"><span class="l">Supplements</span>' +
+      '<span class="tx">' + esc(String(e.supplements).replace(/\s*\n\s*/g, ' · ')) + '</span></button>';
+  $('#tdDiet').innerHTML = dh;
+  $('#tdDietHint').textContent = n.hasFood
+    ? Math.round(tot.kcal || 0) + ' kcal · ' + (n.source === 'ai' ? 'Claude' : Math.round((n.coverage || 0) * 100) + '% recognised')
+    : '';
+
+  /* ---- exercise ---- */
+  let xh = '';
+  if (t.trained || t.lifts.length) {
+    xh += '<div class="td-stats">' +
+      '<div><b>' + (t.activeMin || 0) + '</b>active min</div>' +
+      '<div><b>' + (t.setCount || 0) + '</b>sets</div>' +
+      '<div><b>' + (t.volume ? Math.round(t.volume) : 0) + '</b>kg volume</div>' +
+      '<div><b>' + (t.walkKm ? n1(t.walkKm) : 0) + '</b>km walk</div></div>';
+  }
+  if (t.lifts.length) {
+    xh += '<div data-tdedit="train" style="cursor:pointer">' + t.lifts.map(l =>
+      '<div class="td-lift"><span class="n">' + esc(l.lift.name) + '</span><span class="s">' + esc(tdSets(l)) + '</span></div>').join('') + '</div>';
+  }
+  if (t.activities.length)
+    xh += '<div class="td-lift"><span class="n">' + esc(t.activities.map(a => a.name + (a.minutes ? ' ' + a.minutes + ' min' : '')).join(', ')) + '</span></div>';
+  if (t.unreadable && t.unreadable.length)
+    xh += '<p class="hint" style="margin:6px 0 0">Not read: ' + esc(t.unreadable.map(u => u.text).join('; ').slice(0, 120)) + '</p>';
+  if (!t.lifts.length && !t.activities.length) {
+    const txt = String(e.exerciseDetails || e.otherActivity || '').trim();
+    xh += '<button type="button" class="td-row" data-tdedit="train"><span class="l">' + esc(e.exerciseType || 'Training') + '</span>' +
+      '<span class="tx' + (txt || e.exerciseType ? '' : ' none') + '">' + esc(txt || (e.exerciseType ? '' : 'Tap to log a session or a walk')) + '</span></button>';
+  }
+  const avoidTxt = (String(e.exerciseDetails || '') + ' ' + String(e.exerciseType || '')).toLowerCase();
+  const avoid = (State.medical.avoid || []).filter(a => a.exercise && avoidTxt.includes(a.exercise.toLowerCase().split('(')[0].trim().slice(0, 9)));
+  if (avoid.length) xh += '<p class="hint" style="color:var(--crimson);margin:8px 0 0">On your avoid list: ' + esc(avoid.map(a => a.exercise).join('; ')) + '</p>';
+  xh += '<button type="button" class="btn btn-sm td-add" data-tdedit="train">' + (t.lifts.length || t.walkKm ? 'Edit training' : 'Log training') + '</button>';
+  $('#tdEx').innerHTML = xh;
+  $('#tdExHint').textContent = [e.exerciseType, t.kcal ? '~' + t.kcal + ' kcal burned' : ''].filter(Boolean).join(' · ');
+
+  /* ---- plan: what is left today, and what the week is missing ---- */
+  const plan = [];
+  if (pTarget) {
+    const left = pTarget - (tot.protein || 0);
+    plan.push(left > 5
+      ? '<span' + (isToday && new Date().getHours() >= 15 && left > pTarget * .4 ? ' class="warn"' : '') + '><b>' + Math.round(left) + ' g</b> protein to go</span>'
+      : '<span><b>Protein</b> target met</span>');
+  }
+  const week = []; for (let i = 6; i >= 0; i--) week.push(shift(d, -i));
+  const wkEntries = week.map(x => ({ d: x, e: tdDayEntry(x) }));
+  const lastHit = {};
+  wkEntries.forEach(w => { if (!w.e) return; const tt = trainingFor(w.e); Object.keys(tt.muscles || {}).forEach(g => lastHit[g] = w.d); });
+  const stale = ['Legs', 'Chest', 'Back', 'Shoulders', 'Core'].filter(g => !lastHit[g] || dayDiff(d, lastHit[g]) >= 5);
+  if (stale.length && stale.length < 5) plan.push('<span>Not trained in 5+ days: <b>' + esc(stale.join(', ')) + '</b></span>');
+  const wkKm = wkEntries.reduce((s, w) => s + (w.e ? numOr0(w.e.walkKm) : 0), 0);
+  if (wkKm) plan.push('<span><b>' + n1(wkKm) + ' km</b> walked in 7 days</span>');
+  $('#tdPlan').className = 'td-plan';
+  $('#tdPlan').innerHTML = plan.join('');
+
+  /* ---- body, sleep, how you felt ---- */
+  const prev = State.entries.find(x => x.date === shift(d, -1)) || null;
+  const minis = ['body', 'sleep', 'feel'].map(key => {
+    const i = Mobile.CARDS.findIndex(c => c.key === key), c = Mobile.CARDS[i];
+    const filled = c.fields.some(k => e[k] != null && String(e[k]).trim() !== '');
+    const txt = filled ? Mobile.summary(c, Object.assign({ date: d }, e)) : '';
+    const canUse = !filled && prev && c.fields.some(k => prev[k] != null && String(prev[k]).trim() !== '');
+    return '<div data-tdedit="' + key + '" class="' + (filled ? 'done' : '') + '" role="button" tabindex="0"><em>' + esc(c.title) + '</em>' +
+      '<span class="' + (txt ? '' : 'none') + '">' + esc(txt || 'Not logged') + '</span>' +
+      (canUse ? '<button type="button" data-tduse="' + i + '">Use yesterday</button>' : '') + '</div>';
+  }).join('');
+  $('#tdMini').innerHTML = minis;
+
+  /* ---- the last seven days ---- */
+  let sumK = 0, sumP = 0, nK = 0;
+  const rows = wkEntries.slice().reverse().map(w => {
+    const x = w.e;
+    if (!x) return '<tr data-tdgo="' + w.d + '"><td>' + fmtDate(w.d).slice(0, 6) + '</td><td colspan="4" class="tr" style="color:var(--muted)">not logged</td><td class="wk"></td></tr>';
+    const nn = nutritionFor(x), tt = trainingFor(x);
+    if (nn.hasFood) { sumK += nn.totals.kcal || 0; sumP += nn.totals.protein || 0; nK++; }
+    const lowP = pTarget && nn.hasFood && nn.totals.protein < pTarget * .8;
+    const tr = x.exerciseType || (tt.lifts.length ? tt.lifts.length + ' lifts' : tt.rest ? 'Rest' : '—');
+    return '<tr data-tdgo="' + w.d + '"' + (w.d === d ? ' class="cur"' : '') + '><td>' + fmtDate(w.d).slice(0, 6) + '</td>' +
+      '<td>' + (nn.hasFood ? Math.round(nn.totals.kcal) : '—') + '</td>' +
+      '<td' + (lowP ? ' class="lo"' : '') + '>' + (nn.hasFood ? Math.round(nn.totals.protein) : '—') + '</td>' +
+      '<td class="tr">' + esc(tr) + '</td>' +
+      '<td>' + (x.walkKm ? n1(numOr0(x.walkKm)) : '—') + '</td>' +
+      '<td class="wk">' + (x.weight != null && x.weight !== '' ? n1(+x.weight) : '—') + '</td></tr>';
+  }).join('');
+  $('#tdWeek').innerHTML = '<table class="td-week"><thead><tr><th>Day</th><th>kcal</th><th>Prot g</th><th>Training</th><th>Walk</th><th class="wk">kg</th></tr></thead><tbody>' +
+    rows + (nK ? '<tr class="avg"><td>Avg</td><td>' + Math.round(sumK / nK) + '</td><td>' + Math.round(sumP / nK) + '</td><td class="tr">' +
+      (pTarget ? 'target ' + pTarget + ' g' : '') + '</td><td>' + n1(wkKm) + '</td><td class="wk"></td></tr>' : '') + '</tbody></table>';
+
+  /* charts in an open detail panel follow the day's data too */
+  if ($('#tdNut').open) renderNutrition();
+  if ($('#tdTrain').open) renderTraining();
+}
+
+/* Open the fields behind a block: the bottom sheet on a phone, the full form
+   (scrolled to that section) on a wider screen. */
+function tdEdit(key, field) {
+  const i = Mobile.CARDS.findIndex(c => c.key === key);
+  const focus = () => {
+    const el = field && $('#form').elements[field];
+    if (el) { try { el.focus({ preventScroll: false }); } catch (err) { el.focus(); } }
+  };
+  if (Mobile.on()) {
+    Mobile.openSheet(i);
+    if (field) setTimeout(focus, 320);
+    return;
+  }
+  switchView('entry');
+  const fs = Mobile.fieldsets()[Mobile.CARDS[i].fs];
+  if (fs) setTimeout(() => { fs.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (field) setTimeout(focus, 300); }, 40);
+}
+function tdStep(dir) {
+  const d = shift(tdDate(), dir);
+  if (dir > 0 && d > today()) return;
+  tdGo(d);
+}
+function tdGo(d) {
+  if (d > today()) return;
+  flushDraft();
+  openEntry(null, d);
+  switchView('today');
+}
+function wireToday() {
+  $('#tdPrev').addEventListener('click', () => tdStep(-1));
+  $('#tdNext').addEventListener('click', () => tdStep(1));
+  $('#v-today').addEventListener('click', ev => {
+    if (ev.target.closest('.td-more-b')) return;     /* the moved trend panels handle their own clicks */
+    const use = ev.target.closest('[data-tduse]');
+    if (use) { ev.stopPropagation(); Mobile.useYesterday(+use.dataset.tduse); renderToday(); return; }
+    const go = ev.target.closest('[data-tdgo]');
+    if (go) { tdGo(go.dataset.tdgo); return; }
+    const ed = ev.target.closest('[data-tdedit]');
+    if (ed) tdEdit(ed.dataset.tdedit, ed.dataset.tdfield);
+  });
+  $('#v-today').addEventListener('keydown', ev => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    const ed = ev.target.closest('div[data-tdedit]');
+    if (ed && ev.target === ed) { ev.preventDefault(); tdEdit(ed.dataset.tdedit); }
+  });
+  /* charts measure their container, so draw a panel only once it is open */
+  $('#tdNut').addEventListener('toggle', () => { if ($('#tdNut').open) renderNutrition(); });
+  $('#tdTrain').addEventListener('toggle', () => { if ($('#tdTrain').open) renderTraining(); });
+  /* the desktop form has no Mobile render hook, so repaint on its own edits */
+  const repaint = () => { if ($('#v-today').classList.contains('on')) renderToday(); };
+  $('#form').addEventListener('input', debounce(repaint, 300));
+  $('#form').addEventListener('change', repaint);
 }
 
 /* ============================================================================
@@ -8503,7 +8858,7 @@ function wire() {
   $('#btnAddFood').addEventListener('click', () => addUserFood());
   $('#unmatched').addEventListener('click', ev => {
     const add = ev.target.closest('[data-addfood]');
-    if (add) { addUserFood({ name: add.dataset.addfood, aliases: [add.dataset.addfood] }); switchView('nut'); renderNutrition(); return; }
+    if (add) { addUserFood({ name: add.dataset.addfood, aliases: [add.dataset.addfood] }); switchView('nut'); return; }
     const ig = ev.target.closest('[data-ignore]');
     if (ig) {
       Repo.doc.ignore = (Repo.doc.ignore || []).concat([ig.dataset.ignore]);
@@ -8531,6 +8886,7 @@ function wire() {
   });
 
   try { Mobile.init(); } catch (err) { console.warn('mobile shell unavailable', err); }
+  try { wireToday(); } catch (err) { console.warn('today view unavailable', err); }
 }
 /* ============================================================================
    BARCODE SCANNING — ADDED
@@ -9003,7 +9359,6 @@ const Mobile = {
   init() {
     if (this.ready) return;
     this.ready = true;
-    this.buildHome();
     this.buildSheet();
     this.buildTabs();
     this.wrapSwitchView();
@@ -9026,8 +9381,6 @@ const Mobile = {
     $('#mshBody').addEventListener('input', ev => {
       if (ev.target && ev.target.tagName === 'TEXTAREA') this.grow(ev.target);
     });
-    $('#form').addEventListener('input', debounce(() => this.render(), 250));
-    $('#form').addEventListener('change', () => this.render());
     window.matchMedia(this.MQ).addEventListener('change', () => {
       if (!this.on()) this.closeSheet();
       this.syncTabs();
@@ -9037,30 +9390,6 @@ const Mobile = {
 
   icon(d, w) {
     return '<svg viewBox="0 0 24 24"' + (w ? ' stroke-width="' + w + '"' : '') + '><path d="' + d + '"></path></svg>';
-  },
-
-  buildHome() {
-    const sec = document.createElement('section');
-    sec.className = 'view';
-    sec.id = 'v-home';
-    sec.innerHTML =
-      '<div id="mhead">' +
-        '<button class="nav" id="mPrev" aria-label="Previous day">' + this.icon('M15 6l-6 6 6 6') + '</button>' +
-        '<div class="mid"><b id="mTitle">Today</b><span id="mDate"></span></div>' +
-        '<button class="nav" id="mNext" aria-label="Next day">' + this.icon('M9 6l6 6-6 6') + '</button>' +
-      '</div>' +
-      '<div id="mprog"><div class="track"><i style="width:0%"></i></div><div class="n"></div></div>' +
-      '<div id="mcards"></div>';
-    $('main').appendChild(sec);
-
-    $('#mPrev').addEventListener('click', () => this.step(-1));
-    $('#mNext').addEventListener('click', () => this.step(1));
-    $('#mcards').addEventListener('click', ev => {
-      const use = ev.target.closest('[data-muse]');
-      if (use) { ev.stopPropagation(); this.useYesterday(+use.dataset.muse); return; }
-      const card = ev.target.closest('[data-mcard]');
-      if (card) this.openSheet(+card.dataset.mcard);
-    });
   },
 
   buildSheet() {
@@ -9085,7 +9414,7 @@ const Mobile = {
     const nav = document.createElement('nav');
     nav.id = 'mtabs';
     nav.innerHTML =
-      '<button data-mv="home" aria-current="true">' +
+      '<button data-mv="today" aria-current="true">' +
         this.icon('M3 10h18M8 3v4M16 3v4') +
         '<span>Today</span></button>' +
       '<button data-mv="log">' + this.icon('M4 6h16M4 12h16M4 18h10') + '<span>Records</span></button>' +
@@ -9093,7 +9422,7 @@ const Mobile = {
       '<button data-mv="dash">' + this.icon('M6 3h9l4 4v14a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1zM14 3v5h5M9 13h6M9 17h4') + '<span>Briefing</span></button>' +
       '<button data-mv="you">' + this.icon('M4 21a8 8 0 0116 0') + '<span>You</span></button>';
     /* the Today glyph needs a rect the path helper cannot draw */
-    nav.querySelector('[data-mv="home"] svg').insertAdjacentHTML('afterbegin',
+    nav.querySelector('[data-mv="today"] svg').insertAdjacentHTML('afterbegin',
       '<rect x="3" y="5" width="18" height="16" rx="3"></rect>');
     nav.querySelector('[data-mv="you"] svg').insertAdjacentHTML('afterbegin',
       '<circle cx="12" cy="8" r="4"></circle>');
@@ -9122,17 +9451,13 @@ const Mobile = {
       self.closeSheet();
       inner(v);
       self.syncTabs(v);
-      if (v === 'home') self.render();
     };
-    /* v-home is not in the original .view sweep list, so give it the same
-       treatment the sweep gives every other view. */
-    if (!window.__mobileViewPatched) window.__mobileViewPatched = true;
   },
 
   syncTabs(v) {
     const nav = $('#mtabs'); if (!nav) return;
     const cur = v || (($$('.view.on')[0] || {}).id || '').replace('v-', '');
-    const map = { home: 'home', log: 'log', dash: 'dash' };
+    const map = { today: 'today', home: 'today', log: 'log', dash: 'dash' };
     $$('#mtabs button[data-mv]').forEach(b =>
       b.setAttribute('aria-current', String(map[cur] === b.dataset.mv)));
   },
@@ -9190,37 +9515,10 @@ const Mobile = {
     return State.entries.find(x => x.date === d) || null;
   },
 
+  /* the card home became the Today view; this keeps old callers working */
   render() {
     if (!this.ready) return;
-    const host = $('#mcards'); if (!host) return;
-    const d = this.date();
-    const isToday = d === today();
-    $('#mTitle').textContent = isToday ? 'Today' : fmtDate ? fmtDate(d) : d;
-    $('#mDate').textContent = (fmtDateFull(d) || d).toUpperCase();
-    $('#mNext').disabled = d >= today();
-
-    const prev = this.yesterday();
-    let done = 0;
-    host.innerHTML = this.CARDS.map((c, i) => {
-      const filled = this.has(c);
-      if (filled) done++;
-      const txt = filled ? this.summary(c) : '';
-      const py = (!filled && prev) ? this.summary(c, prev) : '';
-      return '<div class="mcard' + (filled ? ' done' : '') + '" data-mcard="' + i + '" role="button" tabindex="0">' +
-        '<div class="top">' +
-          '<div class="ic">' + this.icon(c.icon) + '</div>' +
-          '<div class="tx"><b>' + esc(c.title) + '</b>' +
-            '<span class="' + (txt ? '' : 'none') + '">' + esc(txt || 'Not logged yet') + '</span></div>' +
-          '<div class="go">' + this.icon('M9 6l6 6-6 6') + '</div>' +
-        '</div>' +
-        (py ? '<div class="myest"><div class="t"><em>Yesterday</em><span>' + esc(py) + '</span></div>' +
-          '<button type="button" data-muse="' + i + '">Use</button></div>' : '') +
-      '</div>';
-    }).join('');
-
-    const pct = Math.round(done / this.CARDS.length * 100);
-    $('#mprog .track i').style.width = pct + '%';
-    $('#mprog .n').textContent = done + ' of ' + this.CARDS.length;
+    if ($('#v-today') && $('#v-today').classList.contains('on')) renderToday();
     this.syncTabs();
   },
 
@@ -9228,9 +9526,7 @@ const Mobile = {
   step(dir) {
     const d = shift(this.date(), dir);
     if (dir > 0 && d > today()) return;
-    flushDraft();
-    openEntry(null, d);
-    switchView('home');
+    tdGo(d);
   },
 
   useYesterday(i) {
@@ -9304,8 +9600,8 @@ const Mobile = {
     const admin = (typeof isAdminUser === 'function') ? isAdminUser() : false;
     const rows = [
       ['med', 'Profile, goals and medical'],
-      ['train', 'Training history'],
-      ['nut', 'Nutrition'],
+      ['nut', 'Nutrition trends and food library'],
+      ['train', 'Training trends and strength'],
       ['dash', 'Full dashboard'],
       ['entry', 'Open the full day form']
     ];
@@ -9652,9 +9948,7 @@ async function init() {
   $('#fsProject').value = Config.get('fsProject', '');
   openEntry(null, today());
   State.editingId = null;
-  const landing = (typeof Mobile !== 'undefined' && Mobile.on())
-    ? 'home'
-    : (State.entries.length ? 'dash' : 'data');
+  const landing = State.entries.length || (typeof Mobile !== 'undefined' && Mobile.on()) ? 'today' : 'data';
   switchView(landing);
   renderSaveState();
   renderStoreStats();
