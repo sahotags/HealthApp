@@ -6145,6 +6145,12 @@ function readForm() {
   if (!o.waist) o.waistNote = (State.editingId && (State.entries.find(x => x.id === State.editingId) || {}).waistNote) || '';
   const cur = State.editingId ? State.entries.find(x => x.id === State.editingId) : null;
   o.id = cur ? cur.id : 'd' + o.date;
+  /* The form holds only the typed fields. Claude's stored breakdowns live on
+     the record, and rebuilding the record from the form used to drop them:
+     every autosave or tab switch after an evaluation threw it away, so the
+     dashboard went back to the local estimate. Carry them over; each one
+     checks its own signature, so an edited meal still shows as changed. */
+  if (cur) ['aiDiet', 'aiWorkout', 'exerciseDetailsOriginal'].forEach(k => { if (cur[k]) o[k] = cur[k]; });
   const rec = clean(o);
   const picked = f.goalId ? f.goalId.value : '';
   if (picked) { rec.goalId = picked; rec.goalPinned = true; }
@@ -6466,8 +6472,28 @@ function nutPieHtml(t) {
     '<li class="np-sugar"><span>Sugar ' + r1(t.sugar || 0) + ' g</span></li></ul></div>';
 }
 
+/* The saved Claude evaluation for the day in the form, if it still describes
+   the meals as typed. */
+function formDietEval() {
+  const cur = State.editingId ? State.entries.find(x => x.id === State.editingId) : null;
+  if (!cur || typeof dietEval !== 'function') return null;
+  const ev = dietEval(cur);
+  if (!ev) return null;
+  const f = $('#form').elements, e = {};
+  MEAL_KEYS.forEach(k => e[k] = f[k] ? f[k].value : '');
+  return ev.sig === dietSig(e) ? ev : null;
+}
 function renderFormNutrition() {
   const el = $('#formNut'); if (!el) return;
+  /* A current Claude evaluation outranks both quick estimates: show its
+     figures, the same ones the dashboard uses. */
+  const ev = formDietEval();
+  if (ev) {
+    const t = {}; MACROS.forEach(m => t[m] = numOr0(ev.totals && ev.totals[m]));
+    el.innerHTML = '<div class="card nut-card"><div class="card-b">' + nutPieHtml(t) +
+      '<p class="hint" style="margin:6px 0 0">Evaluated by Claude · ' + ev.items.length + ' item' + (ev.items.length === 1 ? '' : 's') + '</p></div></div>';
+    return;
+  }
   /* Once the running estimate below has priced anything, it is the one chart;
      two totals for the same day only confuse. */
   if (typeof AutoNut !== 'undefined' && Object.keys(AutoNut.results).length) { el.innerHTML = ''; return; }
@@ -8645,10 +8671,13 @@ function wire() {
   /* ---- AI evaluation of diet and workouts ---- */
   let pendingEval = {};
   async function doEval(kind, full) {
-    const cur = State.editingId ? State.entries.find(x => x.id === State.editingId) : null;
-    if (!cur) { flushDraft(); }
+    /* Save what is on screen first, so Claude reads the text as it stands and
+       there is a record to store the result on. This used to happen only when
+       no day was bound, and only if a keystroke had marked the form dirty, so
+       on the desktop it often asked you to save the day by hand first. */
+    if (formHasContent()) { draftDirty = true; flushDraft(); }
     const target = State.editingId ? State.entries.find(x => x.id === State.editingId) : null;
-    if (!target) { toast('Save the day first, then evaluate it', true); return; }
+    if (!target) { toast('Add something to the day first, then evaluate it', true); return; }
     renderEvalPanel(kind, 'loading');
     try {
       const r = kind === 'diet' ? await evaluateDiet(target, { full: !!full }) : await evaluateWorkout(target);
@@ -8704,6 +8733,8 @@ function wire() {
       }
       delete pendingEval[kind];
       renderEvalPanel(kind); renderFormNutrition(); renderBulkEval();
+      if (kind === 'diet' && typeof AutoNut !== 'undefined') AutoNut.paint();
+      try { renderToday(); } catch (err) { /* view not built yet */ }
       toast(kind === 'diet' ? 'Nutrition breakdown saved to the record' : 'Workout breakdown saved to the record');
       return;
     }
@@ -10562,6 +10593,8 @@ const AutoNut = {
     const all = [];
     Object.keys(this.results).forEach(m => all.push.apply(all, this.results[m].items));
     if (!all.length && !busy) { host.innerHTML = ''; return; }
+    /* With a current Claude evaluation, its chart above is the answer. */
+    if (typeof formDietEval === 'function' && formDietEval()) { host.innerHTML = ''; renderFormNutrition(); return; }
 
     const sum = this.totals();
     /* Items stay available, folded away, for checking where a number came
