@@ -762,10 +762,22 @@ tbody tr:nth-child(5){animation-delay:.05s} tbody tr:nth-child(n+6){animation-de
   }
   #msheet .body label{font-size:.78rem}
   body.msheet-open{overflow:hidden}
+  /* keyboard up: every pixel goes to the field being typed in */
+  #msheet.kb .grab,#msheet.kb #mshDate{display:none}
+  #msheet.kb .sh{padding:8px 16px 8px}
+  #msheet.kb .sh button.x{width:40px;height:40px}
+  #msheet.kb .body{padding-top:10px}
+  #msheet.kb .body .hint,#msheet.kb .body .f.wide:has(> #btnScan){display:none}
+  #msheet .body .m-time{
+    display:inline-block;float:right;min-height:0;margin:-4px 0 0;padding:4px 10px;
+    border:0;border-radius:12px;background:var(--teal-soft);color:var(--teal);
+    font:700 .72rem var(--sans);letter-spacing:normal;text-transform:none;cursor:pointer;
+  }
 }
 
 
 /* ---------- barcode scanner ---------- */
+.m-time{display:none}
 .scan-btn{display:inline-flex;align-items:center;gap:9px;padding:12px 18px;font-size:.95rem}
 .scan-btn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9;
   stroke-linecap:round;stroke-linejoin:round}
@@ -8813,10 +8825,15 @@ const Mobile = {
     try { Repo.onChange(() => this.syncSave()); } catch (e) { /* older source layer */ }
     this.bindDrag();
     if (window.visualViewport) {
-      const fit = () => this.fitViewport();
+      /* iOS fires these dozens of times while the keyboard slides in. Acting on
+         every one of them moved the sheet on every frame, which is the jumping
+         you saw while typing. Once per frame is enough. */
+      let raf = 0;
+      const fit = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; this.fitViewport(); }); };
       window.visualViewport.addEventListener('resize', fit);
       window.visualViewport.addEventListener('scroll', fit);
     }
+    this.addTimeChips();
     /* every text box in the app, not only the ones inside a sheet */
     document.addEventListener('focusin', ev => this.revealFocus(ev.target));
     $('#mshBody').addEventListener('input', ev => {
@@ -9125,9 +9142,27 @@ const Mobile = {
     try { bindLabels($('#mshBody')); } catch (e) { /* never fatal */ }
     this.syncSave();
     $('#msheet').classList.add('on');
-    document.body.classList.add('msheet-open');
+    this.lockPage(true);
     this.fitViewport();
     this.grow();
+  },
+
+  /* overflow:hidden on <body> does not stop iOS scrolling the page behind a
+     fixed sheet when a field takes focus. Pinning the body does. */
+  lockPage(on) {
+    const b = document.body;
+    if (on) {
+      if (b.classList.contains('msheet-open') && b.style.position === 'fixed') return;
+      this._scrollY = window.scrollY || 0;
+      b.classList.add('msheet-open');
+      b.style.position = 'fixed'; b.style.top = (-this._scrollY) + 'px';
+      b.style.left = '0'; b.style.right = '0';
+    } else {
+      const wasFixed = b.style.position === 'fixed';
+      b.classList.remove('msheet-open');
+      b.style.position = ''; b.style.top = ''; b.style.left = ''; b.style.right = '';
+      if (wasFixed) window.scrollTo(0, this._scrollY || 0);
+    }
   },
 
   /* ---------- keeping the sheet reachable ----------
@@ -9147,11 +9182,55 @@ const Mobile = {
        one leaves the sheet stranded at the wrong height */
     if (vv.height < 150) return;
     const hidden = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-    panel.style.bottom = hidden + 'px';
-    panel.style.maxHeight = Math.max(220, vv.height - 10) + 'px';
+    const kb = hidden > 120;
+    /* Chrome, Firefox and Edge on iPhone float their own bar (passwords, cards,
+       addresses, hide keyboard) on top of the page, just above the keyboard,
+       and visualViewport does not count it. The bottom of the field you were
+       typing in sat underneath it, so the line with the caret was hidden.
+       Lift the sheet clear of it. */
+    const bar = kb && this.floatingBar() ? 50 : 0;
+    $('#msheet').classList.toggle('kb', kb);
+    panel.style.bottom = (hidden + bar) + 'px';
+    panel.style.maxHeight = Math.max(220, vv.height - bar - 10) + 'px';
     /* The sheet has just become shorter. Whatever was being typed into is now
-       very likely below the fold, so put it back on screen. */
-    this.keepVisible(document.activeElement);
+       very likely below the fold, so put it back on screen — once the size has
+       settled, not on every animation frame. */
+    clearTimeout(this._fitT);
+    this._fitT = setTimeout(() => { this.grow(); this.keepVisible(document.activeElement); }, 90);
+  },
+
+  /* WebKit browsers other than Safari on iPhone and iPad */
+  floatingBar() {
+    const ua = navigator.userAgent || '';
+    return /CriOS|FxiOS|EdgiOS/.test(ua);
+  },
+
+  /* Every meal line starts with the time. Typing "07:30" on the phone keyboard
+     means switching to numbers and back, so each meal gets a chip that starts a
+     new line with the current time and leaves the caret after it. */
+  addTimeChips() {
+    ['breakfast', 'lunch', 'inBetween', 'dinner', 'supplements'].forEach(name => {
+      const el = this.f()[name]; if (!el || !el.id) return;
+      const label = document.querySelector('label[for="' + el.id + '"]');
+      if (!label || label.querySelector('.m-time')) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'm-time'; b.textContent = '+ time';
+      b.setAttribute('aria-label', 'Start a new line with the time now');
+      /* keep the keyboard up if the field already has focus */
+      b.addEventListener('pointerdown', ev => ev.preventDefault());
+      b.addEventListener('click', ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        const d = new Date(), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        const v = el.value || '';
+        el.value = v + (v && !/\n$/.test(v) ? '\n' : '') + hm + ' ';
+        el.focus();
+        const end = el.value.length;
+        try { el.setSelectionRange(end, end); } catch (e) { /* older engines */ }
+        $('#form').dispatchEvent(new Event('input', { bubbles: true }));
+        this.grow(el);
+      });
+      label.appendChild(b);
+    });
   },
 
   /* ---------------------------------------------------------------
@@ -9198,13 +9277,17 @@ const Mobile = {
     }
     if (!delta) return;
 
+    const inSheet = !!(el.closest && el.closest('#msheet'));
     const scroller = this.scrollerFor(el);
-    if (!scroller) { window.scrollBy(0, delta); return; }
+    /* The page behind the sheet is not what you are typing in. Scrolling it
+       dragged the visual viewport, the sheet followed, and the whole thing
+       bounced. Inside the sheet only the sheet's own body ever scrolls. */
+    if (!scroller) { if (!inSheet) window.scrollBy(0, delta); return; }
     const before = scroller.scrollTop;
     scroller.scrollTop = before + delta;
     const moved = scroller.scrollTop - before;
     /* the scroller may already be at its end; the page takes the remainder */
-    if (Math.abs(moved - delta) > 1) window.scrollBy(0, delta - moved);
+    if (!inSheet && Math.abs(moved - delta) > 1) window.scrollBy(0, delta - moved);
   },
 
   /* the keyboard animates, so check again once it has settled */
@@ -9223,13 +9306,24 @@ const Mobile = {
     /* One field must never fill the whole sheet: with the keyboard up there is
        about 420px to work with, and a 360px box leaves no sight of the caret or
        of which meal you are in. */
-    const cap = room ? Math.max(120, Math.min(360, Math.round(room * 0.55))) : 360;
+    /* With the keyboard up the field you are in may use the whole visible
+       sheet bar its label: it then scrolls inside itself, and the browser keeps
+       the caret on screen in there. Capping it at half the sheet left a
+       two-line window with the caret usually just below it. */
+    const kb = $('#msheet') && $('#msheet').classList.contains('kb');
+    const capNorm = room ? Math.max(120, Math.min(360, Math.round(room * 0.55))) : 360;
+    const capKb = room ? Math.max(96, room - 52) : capNorm;
     list.forEach(t => {
       if (!t.closest('#mshBody')) return;
       const before = t.offsetHeight;
+      /* Collapsing the box to 'auto' to measure it shortened the sheet for a
+         moment, the browser clamped the scroll, and the text jumped on every
+         keystroke. Hold the scroll position across the measurement. */
+      const keep = body ? body.scrollTop : 0;
       t.style.height = 'auto';
-      const want = Math.min(cap, Math.max(88, t.scrollHeight + 2));
+      const want = Math.min(kb && t === document.activeElement ? capKb : capNorm, Math.max(88, t.scrollHeight + 2));
       t.style.height = want + 'px';
+      if (body) body.scrollTop = keep;
       /* BUG: these were styled overflow:hidden. Past the cap the text was not
          just unscrolled but unreachable — the caret moved below the clip and
          there was no way to bring it back, which is the cursor "disappearing".
@@ -9310,8 +9404,8 @@ const Mobile = {
   closeSheet() {
     const sheet = $('#msheet'); if (!sheet) return;
     if (!sheet.classList.contains('on') && !this._moved) return;
-    sheet.classList.remove('on');
-    document.body.classList.remove('msheet-open');
+    sheet.classList.remove('on', 'kb');
+    this.lockPage(false);
     const panel = $('#msheet .panel');
     if (panel) { panel.style.maxHeight = ''; panel.style.bottom = ''; panel.style.transform = ''; }
     $$('#mshBody textarea').forEach(t => { t.style.height = ''; });
