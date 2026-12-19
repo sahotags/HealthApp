@@ -6055,6 +6055,17 @@ let draftTimer = null, draftDirty = false;
    editing" apart from "the date was typed onto a day that already exists" —
    two situations that reach the same collision check below. */
 let formLoadedDate = null;
+/* The saved record the form is showing. Usually that is the bound day, but
+   boot loads today into the form and leaves it unbound, so fall back to the
+   saved day with the date the form was opened on. Without that fallback the
+   Today screen and every save read the day as if it had never been
+   evaluated, and showed the local estimate beside Claude's figures. */
+function formRecord() {
+  if (State.editingId) { const b = State.entries.find(x => x.id === State.editingId); if (b) return b; }
+  const f = $('#form') && $('#form').elements;
+  const d = f && f.date ? f.date.value : '';
+  return d && d === formLoadedDate ? (State.entries.find(x => x.date === d) || null) : null;
+}
 
 /* Every path out of flushDraft that does NOT save must leave the indicator
    telling the truth. Leaving it on "Saving…" is how a refusal to save looked
@@ -6143,7 +6154,7 @@ function readForm() {
   FIELDS.forEach(k => { const el = f[k]; if (el) o[k] = el.value; });
   o.date = f.date.value;
   if (!o.waist) o.waistNote = (State.editingId && (State.entries.find(x => x.id === State.editingId) || {}).waistNote) || '';
-  const cur = State.editingId ? State.entries.find(x => x.id === State.editingId) : null;
+  const cur = formRecord();
   o.id = cur ? cur.id : 'd' + o.date;
   /* The form holds only the typed fields. Claude's stored breakdowns live on
      the record, and rebuilding the record from the form used to drop them:
@@ -6475,7 +6486,7 @@ function nutPieHtml(t) {
 /* The saved Claude evaluation for the day in the form, if it still describes
    the meals as typed. */
 function formDietEval() {
-  const cur = State.editingId ? State.entries.find(x => x.id === State.editingId) : null;
+  const cur = formRecord();
   if (!cur || typeof dietEval !== 'function') return null;
   const ev = dietEval(cur);
   if (!ev) return null;
@@ -7623,7 +7634,7 @@ function currentFormEntry() {
   const f = $('#form').elements;
   const o = {};
   FIELDS.forEach(k => { if (f[k]) o[k] = f[k].value; });
-  const cur = State.editingId ? State.entries.find(x => x.id === State.editingId) : null;
+  const cur = formRecord();
   const e = clean(o);
   if (cur) { e.aiDiet = cur.aiDiet; e.aiWorkout = cur.aiWorkout; e.exerciseDetailsOriginal = cur.exerciseDetailsOriginal; }
   return e;
