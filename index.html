@@ -778,6 +778,9 @@ tbody tr:nth-child(5){animation-delay:.05s} tbody tr:nth-child(n+6){animation-de
 
 /* ---------- barcode scanner ---------- */
 .m-time{display:none}
+.exd-sync{font-size:.8rem;color:var(--ink2);margin-top:6px}
+.exd-sync:empty{display:none}
+.exd-sync button{margin-left:6px}
 .scan-btn{display:inline-flex;align-items:center;gap:9px;padding:12px 18px;font-size:.95rem}
 .scan-btn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.9;
   stroke-linecap:round;stroke-linejoin:round}
@@ -1131,6 +1134,7 @@ tbody tr:nth-child(5){animation-delay:.05s} tbody tr:nth-child(n+6){animation-de
               </div>
               <div class="f wide"><label for="e_exd">Workout detail <span class="hint">— generated from the rows above; edit directly if you prefer</span></label>
                 <textarea id="e_exd" name="exerciseDetails" rows="3" placeholder="Sets, reps, holds, how it felt…"></textarea>
+                <div class="exd-sync" id="exdSync"></div>
                 <span class="hint" id="avoidHint"></span>
                 <div id="workoutEval"></div></div>
             </div>
@@ -7733,7 +7737,7 @@ function wire() {
       const t = ev.target.closest('[data-sr]'); if (!t) return;
       const i = +t.dataset.sr, k = t.dataset.k;
       if (Sets.rows[i]) { Sets.rows[i][k] = t.value; }
-      const f = $('#form'); if (f && f.elements.exerciseDetails) f.elements.exerciseDetails.value = Sets.toText();
+      Sets.writeText();
       markDirty();
     });
     setsHost.addEventListener('change', ev => {
@@ -7750,6 +7754,11 @@ function wire() {
       const t = ev.target.closest('[data-sr]'); if (!t) return;
       ev.preventDefault();
       Sets.advance(t);
+    });
+    document.addEventListener('click', ev => {
+      if (!ev.target.closest('[data-exdsync]')) return;
+      Sets.writeText(true); markDirty();
+      $('#form').dispatchEvent(new Event('input', { bubbles: true }));
     });
     setsHost.addEventListener('click', ev => {
       const del = ev.target.closest('[data-srdel]');
@@ -10197,8 +10206,7 @@ const Sets = {
   sync(rerender) {
     const f = document.getElementById('form');
     if (!f) return;
-    const box = f.elements.exerciseDetails;
-    if (box) { box.value = this.toText(); }
+    this.writeText();
     /* keep the structured version too, for future use and for the AI prompt */
     try {
       const e = State.entries.find(x => x.id === State.editingId);
@@ -10206,6 +10214,40 @@ const Sets = {
     } catch (err) { /* new unsaved day */ }
     markDirty();
     if (rerender) this.render();
+  },
+
+  /* Workout detail is generated from the rows, but you may also type in it.
+     Every keystroke in a row used to replace the whole box, so anything typed
+     there by hand ("felt strong, knee fine") vanished, and the caret jumped to
+     the end. The box is now only rewritten while it still holds exactly what
+     the rows last produced. Once you have typed in it, it is yours: the rows
+     no longer touch it, and a button offers to replace it if you want that. */
+  writeText(force) {
+    const f = document.getElementById('form');
+    const box = f && f.elements.exerciseDetails;
+    if (!box) return false;
+    const gen = this.toText();
+    const mine = box.value !== (this._gen == null ? box.value : this._gen) && box.value.trim() !== '';
+    if (force || !mine) {
+      if (box.value !== gen) {
+        box.value = gen;
+        try { if (typeof Mobile !== 'undefined' && Mobile.ready) Mobile.grow(box); } catch (e) { /* desktop */ }
+      }
+      this._gen = gen;
+      this.syncNote(false);
+      return true;
+    }
+    this.syncNote(gen !== box.value);
+    return false;
+  },
+  syncNote(show) {
+    const el = document.getElementById('exdSync'); if (!el) return;
+    /* rebuilding it under your finger ate the tap on its own button */
+    if (!!el.firstChild === !!show) return;
+    el.innerHTML = show
+      ? 'You have edited the text, so the rows above no longer change it. ' +
+        '<button type="button" class="btn btn-sm" data-exdsync="1">Replace with the rows</button>'
+      : '';
   },
 
   add(row, focusIt) {
@@ -10231,7 +10273,9 @@ const Sets = {
     const i = +from.dataset.sr, k = from.dataset.k;
     const at = this.KEYS.indexOf(k);
     if (at > -1 && at < this.KEYS.length - 1) return this.focusCell(i, this.KEYS[at + 1]);
-    if (i < this.rows.length - 1) return this.focusCell(i + 1, this.KEYS[0]);
+    /* the next row starts at the exercise name: landing on the type picker
+       threw a picker wheel up over the keyboard on every new row */
+    if (i < this.rows.length - 1) return this.focusCell(i + 1, 'ex');
     this.add();
     return true;
   },
@@ -10241,6 +10285,10 @@ const Sets = {
     this.rows = Array.isArray(stored) && stored.length
       ? stored.map(r => Object.assign({ type: '', ex: '', sets: '', reps: '', load: '', rest: '' }, r))
       : this.fromText(entry && entry.exerciseDetails);
+    /* if the saved text is not what the rows produce, it was typed by hand */
+    this._gen = this.toText();
+    const f = document.getElementById('form'), box = f && f.elements.exerciseDetails;
+    this.syncNote(!!(box && box.value.trim() && box.value !== this._gen));
     this.render();
   },
 
@@ -10275,11 +10323,11 @@ const Sets = {
     const rows = this.rows.map((r, i) =>
       '<tr>' +
       '<td><select data-sr="' + i + '" data-k="type">' + opts(r.type) + '</select></td>' +
-      '<td><input data-sr="' + i + '" data-k="ex" value="' + esc(r.ex) + '" placeholder="Incline dumbbell press" list="exNames"></td>' +
-      '<td><input data-sr="' + i + '" data-k="sets" value="' + esc(r.sets) + '" inputmode="numeric" placeholder="3" style="width:4.5em"></td>' +
-      '<td><input data-sr="' + i + '" data-k="reps" value="' + esc(r.reps) + '" placeholder="8 or 45 s" style="width:6.5em"></td>' +
-      '<td><input data-sr="' + i + '" data-k="load" value="' + esc(r.load) + '" inputmode="decimal" placeholder="22" style="width:5em"></td>' +
-      '<td><input data-sr="' + i + '" data-k="rest" value="' + esc(r.rest) + '" placeholder="90 s" style="width:5.5em"></td>' +
+      '<td><input data-sr="' + i + '" data-k="ex" enterkeyhint="next" value="' + esc(r.ex) + '" placeholder="Incline dumbbell press" list="exNames"></td>' +
+      '<td><input data-sr="' + i + '" data-k="sets" enterkeyhint="next" value="' + esc(r.sets) + '" inputmode="numeric" placeholder="3" style="width:4.5em"></td>' +
+      '<td><input data-sr="' + i + '" data-k="reps" enterkeyhint="next" value="' + esc(r.reps) + '" placeholder="8 or 45 s" style="width:6.5em"></td>' +
+      '<td><input data-sr="' + i + '" data-k="load" enterkeyhint="next" value="' + esc(r.load) + '" inputmode="decimal" placeholder="22" style="width:5em"></td>' +
+      '<td><input data-sr="' + i + '" data-k="rest" enterkeyhint="next" value="' + esc(r.rest) + '" placeholder="90 s" style="width:5.5em"></td>' +
       '<td><button type="button" class="btn btn-sm" tabindex="-1" data-srdel="' + i + '" aria-label="Remove">×</button></td>' +
       '</tr>').join('');
     host.innerHTML =
