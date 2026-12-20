@@ -2034,6 +2034,46 @@ const Repo = {
     this.setStatus('saved');
     return true;
   },
+  /* A copy of the source's per-day snapshot (date -> JSON as last read or
+     written). It is the common ancestor for a three-way merge, so it must be
+     taken BEFORE read(), which replaces it. Sources without one return null and
+     fall back to the whole-day merge. */
+  syncBase() {
+    const s = this.source && this.source.snapshot;
+    return s && typeof s === 'object' ? Object.assign({}, s) : null;
+  },
+  afterMerge(base) {
+    this.emit();
+    try { if (typeof syncFormAfterMerge === 'function') syncFormAfterMerge(base); } catch (e) { /* never fatal */ }
+  },
+  /* Pick up changes written elsewhere (another device, or Claude writing from
+     the chat) when the app comes back on screen. Without this a phone that was
+     left open showed the old day, and the next keystroke saved that old day
+     over the newer one. Skipped while a save is pending or running: commit()
+     does the same check itself just before it writes. */
+  refreshing: false, lastRefresh: 0,
+  async refreshIfChanged() {
+    if (!this.source || this.busy || this.refreshing || this.timer && this.status === 'saving') return false;
+    if (Date.now() - this.lastRefresh < 4000) return false;
+    this.lastRefresh = Date.now();
+    this.refreshing = true;
+    try {
+      const now = await this.source.stamp();
+      if (!now || !this.baseStamp || now === this.baseStamp) return false;
+      if (this.busy) return false;
+      const base = this.syncBase();
+      const remote = await this.source.read();
+      if (!remote) return false;
+      this.doc = mergeDocs(remote, this.doc, base);
+      this.baseStamp = now;
+      this.afterMerge(base);
+      return true;
+    } catch (e) {
+      return false;                                   // offline or signed out: try again next time
+    } finally {
+      this.refreshing = false;
+    }
+  },
   stampDoc() {
     this.doc.schema = SCHEMA;
     this.doc.updatedAt = new Date().toISOString();
@@ -2053,8 +2093,9 @@ const Repo = {
     try {
       const now = await this.source.stamp();
       if (now && this.baseStamp && now !== this.baseStamp) {
+        const base = this.syncBase();                 // what we last read or wrote, per day
         const remote = await this.source.read();      // somebody else wrote it
-        if (remote) { this.doc = mergeDocs(remote, this.doc); this.emit(); }
+        if (remote) { this.doc = mergeDocs(remote, this.doc, base); this.afterMerge(base); }
       }
       await this.source.write(this.stampDoc());
       /* The old code read the ENTIRE record back after every save to verify it.
@@ -2079,12 +2120,50 @@ const Repo = {
 };
 
 /* Two devices edited the same file: keep every date, newest edit wins. */
-function mergeDocs(a, b) {
+/* JSON with object keys sorted, so two copies of the same value compare equal
+   whatever order Firestore or the app built their keys in. */
+function stableJSON(v) {
+  if (v === undefined) return 'null';
+  if (v === null || typeof v !== 'object') return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(stableJSON).join(',') + ']';
+  return '{' + Object.keys(v).filter(k => v[k] !== undefined).sort()
+    .map(k => JSON.stringify(k) + ':' + stableJSON(v[k])).join(',') + '}';
+}
+const blankish = v => v === undefined || v === null || v === '';
+const sameField = (x, y) => (blankish(x) && blankish(y)) || stableJSON(x) === stableJSON(y);
+
+/* Merge one day field by field against the common ancestor: a field only one
+   side changed takes that side's value; a field both changed goes to the newer
+   edit. So a meal added from the chat and a weight typed on the phone both
+   survive, instead of whichever day was saved last replacing the other. */
+function mergeDay(remote, local, base) {
+  const newerLocal = (local._ts || '') >= (remote._ts || '');
+  const out = {};
+  const keys = {};
+  [remote, local, base].forEach(o => Object.keys(o).forEach(k => keys[k] = 1));
+  Object.keys(keys).forEach(k => {
+    if (k === '_ts') return;
+    const r = remote[k], l = local[k], b = base[k];
+    let v;
+    if (sameField(l, r)) v = l;
+    else if (sameField(l, b)) v = r;          // only the remote side changed it
+    else if (sameField(r, b)) v = l;          // only this device changed it
+    else v = newerLocal ? l : r;              // both changed it: newer edit wins
+    if (v !== undefined) out[k] = v;
+  });
+  out._ts = newerLocal ? local._ts : remote._ts;
+  return out;
+}
+
+function mergeDocs(a, b, base) {
   const out = normaliseDoc(a), map = {};
   out.entries.forEach((e, i) => map[e.date] = i);
   (b.entries || []).forEach(e => {
     const at = map[e.date];
-    if (at === undefined) { out.entries.push(e); map[e.date] = out.entries.length - 1; }
+    if (at === undefined) { out.entries.push(e); map[e.date] = out.entries.length - 1; return; }
+    let anc = null;
+    if (base && base[e.date]) { try { anc = JSON.parse(base[e.date]); } catch (err) { anc = null; } }
+    if (anc) out.entries[at] = mergeDay(out.entries[at], e, anc);
     else if ((e._ts || '') >= (out.entries[at]._ts || '')) out.entries[at] = e;
   });
   out.entries.sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0));
@@ -6067,6 +6146,39 @@ function formRecord() {
   return d && d === formLoadedDate ? (State.entries.find(x => x.date === d) || null) : null;
 }
 
+/* After a merge brought in changes from elsewhere, show them in the form.
+   readForm() rebuilds the whole day from the form, so a form still holding the
+   old text would save it straight back over the newer value. A field the person
+   has edited since the form was loaded (it no longer matches the ancestor) is
+   left as they typed it. */
+function syncFormAfterMerge(base) {
+  const f = $('#form') && $('#form').elements;
+  if (!f || !f.date) return;
+  const repaint = () => {
+    try { if (typeof Mobile !== 'undefined' && Mobile.ready) Mobile.render(); } catch (e) { /* desktop */ }
+    try { if ($('#v-today').classList.contains('on')) renderToday(); } catch (e) { /* not built */ }
+    try { if ($('#v-dash').classList.contains('on')) renderDash(); } catch (e) { /* not built */ }
+  };
+  const rec = formRecord();
+  let anc = null;
+  if (rec && base && base[rec.date]) { try { anc = JSON.parse(base[rec.date]); } catch (e) { anc = null; } }
+  if (!rec || !anc) { repaint(); return; }
+  const shown = v => v === null || v === undefined ? '' : String(v);
+  const changed = [];
+  FIELDS.forEach(k => {
+    const el = f[k]; if (!el || k === 'date') return;
+    const want = shown(rec[k]);
+    if (el.value === want) return;
+    if (el.value !== shown(anc[k])) return;            // edited here since: keep it
+    el.value = want; changed.push(k);
+  });
+  if (changed.length) {
+    try { updateSleepCalc(); checkAvoid(); renderFormNutrition(); renderEvalPanels(); } catch (e) { /* optional */ }
+    if (changed.some(k => k === 'exerciseDetails' || k === 'exerciseType')) { try { Sets.load(rec); } catch (e) { /* optional */ } }
+  }
+  repaint();
+}
+
 /* Every path out of flushDraft that does NOT save must leave the indicator
    telling the truth. Leaving it on "Saving…" is how a refusal to save looked
    identical to a save in progress, for minutes at a time. */
@@ -8456,7 +8568,12 @@ function wire() {
   $('#form').addEventListener('change', markDirty);
   window.addEventListener('beforeunload', () => { flushDraft(); });
   window.addEventListener('pagehide', () => { flushDraft(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushDraft(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushDraft();
+    else Repo.refreshIfChanged();
+  });
+  window.addEventListener('focus', () => Repo.refreshIfChanged());
+  window.addEventListener('pageshow', ev => { if (ev.persisted) Repo.refreshIfChanged(); });
 
   /* medical */
   $('#medRoot').addEventListener('input', ev => {
